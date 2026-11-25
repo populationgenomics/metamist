@@ -19,6 +19,11 @@ ALTER TABLE sample ENABLE TRIGGER versioning_trigger;
 ALTER TABLE sample ALTER COLUMN status SET NOT NULL;
 
 ALTER TABLE sequencing_group ADD COLUMN status sequencing_group_status;
+ALTER TABLE sequencing_group DISABLE TRIGGER versioning_trigger;
+UPDATE sequencing_group SET status = CASE WHEN archived THEN 'archived' ELSE 'active' END::sequencing_group_status;
+ALTER TABLE sequencing_group ENABLE TRIGGER versioning_trigger;
+ALTER TABLE sequencing_group ALTER COLUMN status SET NOT NULL;
+
 ALTER TABLE family ADD COLUMN status family_status;
 ALTER TABLE assay ADD COLUMN status assay_status;
 
