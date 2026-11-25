@@ -498,9 +498,9 @@ class TestSequencingGroup:
         current_date = date(2026, 1, 1)
         current_query = t"""
             INSERT INTO sequencing_group
-                (sample_id, type, technology, platform, archived, sys_period)
+                (sample_id, type, technology, platform, archived, status, sys_period)
             VALUES
-                ({test_sample}, 'genome', 'short-read', 'illumina', false, tstzrange({current_date.isoformat()}, null))
+                ({test_sample}, 'genome', 'short-read', 'illumina', false, 'active', tstzrange({current_date.isoformat()}, null))
         """
         conn = connection_with_project.pg_connection
         async with conn.transaction():
@@ -579,8 +579,8 @@ class TestSequencingGroup:
 
         # Firstly create two sequencing groups to attach analyses to
         insert_sgs = sql.SQL("""
-            INSERT INTO sequencing_group (sample_id, type, technology, platform, archived)
-            VALUES ({test_sample}, %(type)s, %(technology)s, %(platform)s, false)
+            INSERT INTO sequencing_group (sample_id, type, technology, platform, archived, status)
+            VALUES ({test_sample}, %(type)s, %(technology)s, %(platform)s, false, 'active')
             RETURNING id""").format(test_sample=test_sample)
 
         async with connection_with_project.pg_connection.cursor() as cur:

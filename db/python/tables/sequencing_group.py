@@ -397,9 +397,9 @@ class SequencingGroupTable(DbBase):
         audit_log_id = await self.audit_log_id()
         _sq_insert_query = t"""
         INSERT INTO sequencing_group
-            (sample_id, type, technology, platform, meta, audit_log_id, archived)
+            (sample_id, type, technology, platform, meta, audit_log_id, archived, status)
         VALUES
-            ({sample_id}, {values['type']}, {values['technology']}, {values['platform']}, {values['meta']}, {audit_log_id}, false)
+            ({sample_id}, {values['type']}, {values['technology']}, {values['platform']}, {values['meta']}, {audit_log_id}, false, 'active')
         RETURNING id;
         """
 
