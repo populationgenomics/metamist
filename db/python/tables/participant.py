@@ -348,9 +348,9 @@ class ParticipantTable:
 
             _query = t"""
                 INSERT INTO participant
-                    (reported_sex, reported_gender, karyotype, meta, audit_log_id, project)
+                    (reported_sex, reported_gender, karyotype, meta, audit_log_id, project, status)
                 VALUES
-                    ({reported_sex}, {reported_gender}, {karyotype}, {meta_value}, {audit_log_id}, {project_value})
+                    ({reported_sex}, {reported_gender}, {karyotype}, {meta_value}, {audit_log_id}, {project_value}, 'active')
                 RETURNING id
             """
 

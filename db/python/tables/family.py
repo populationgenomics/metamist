@@ -277,8 +277,8 @@ class FamilyTable(DbBase):
         conn = self.connection.pg_connection
         async with conn.transaction(), conn.cursor(row_factory=scalar_row) as cur:
             await cur.execute(t"""
-            INSERT INTO family (project, description, coded_phenotype, meta, audit_log_id)
-            VALUES ({project_param}, {description}, {coded_phenotype}, {meta_param}, {audit_log_id})
+            INSERT INTO family (project, description, coded_phenotype, meta, audit_log_id, status)
+            VALUES ({project_param}, {description}, {coded_phenotype}, {meta_param}, {audit_log_id}, 'active')
             RETURNING id
             """)
             new_id = await cur.fetchone()
@@ -339,8 +339,8 @@ class FamilyTable(DbBase):
                 meta_param = Jsonb(mt or {})
                 if existing_id is None:
                     await cur.execute(t"""
-                        INSERT INTO family (project, description, coded_phenotype, meta, audit_log_id)
-                        VALUES ({project_param}, {descr}, {cph}, {meta_param}, {audit_log_id})
+                        INSERT INTO family (project, description, coded_phenotype, meta, audit_log_id, status)
+                        VALUES ({project_param}, {descr}, {cph}, {meta_param}, {audit_log_id}, 'active')
                         RETURNING id
                     """)
                     new_id = await cur.fetchone()
