@@ -1,6 +1,6 @@
 import datetime
 
-from models.base import SMBase
+from models.base import NOT_SET, NotSet, SMBase
 from models.models.project import ProjectId
 
 
@@ -83,8 +83,7 @@ class AnalysisRunnerUpdateBody(SMBase):
     """Represents the input shape for updating an AnalysisRunner record"""
 
     ar_guid: str
-    config_path: str | None = None
-    clear_config_path: bool = False
+    config_path: str | None | NotSet = NOT_SET
     batch_url: str | None = None
     submitting_user: str | None = None
     meta: dict[str, str | None] | None = None

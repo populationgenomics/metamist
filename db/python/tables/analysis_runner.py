@@ -14,6 +14,7 @@ from db.python.filters import (
 )
 from db.python.tables.base import DbBase
 from db.python.utils import ConflictError
+from models.base import NOT_SET
 from models.models.analysis_runner import (
     AnalysisRunnerInternal,
     AnalysisRunnerUpdateBody,
@@ -105,14 +106,12 @@ class AnalysisRunnerTable(DbBase):
     ) -> None:
         """
         Update an existing AnalysisRunner entry, only the given fields are updated.
-        clear_config_path sets config_path to null.
+        A config_path of None sets it to NULL.
         """
         audit_log_id = await self.audit_log_id()
         setters = [t'audit_log_id = {audit_log_id}']
 
-        if ar_update_body.clear_config_path:
-            setters.append(t'config_path = NULL')
-        elif ar_update_body.config_path is not None:
+        if ar_update_body.config_path is not NOT_SET:
             setters.append(t'config_path = {ar_update_body.config_path}')
 
         if ar_update_body.batch_url is not None:

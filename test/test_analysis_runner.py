@@ -477,29 +477,36 @@ class TestAnalysisRunner:
     async def test_graphql_update_clears_config_path(
         self, graphql_query: GraphQLQueryFunction
     ) -> None:
-        """Test updateAnalysisRunnerLog clears configPath with clearConfigPath"""
+        """Test updateAnalysisRunnerLog clears configPath when it is null"""
         ar_entry = self.get_test_analysis('<ar-guid>')
         ar_entry.config_path = 'config_path'
         await self.al.insert_analysis_runner_entry(ar_entry)
 
         result = await graphql_query(
             UPDATE_MUTATION,
-            {'arGuid': '<ar-guid>', 'update': {'clearConfigPath': True}},
+            {'arGuid': '<ar-guid>', 'update': {'configPath': None}},
         )
 
         updated = result['data']['analysisRunner']['updateAnalysisRunnerLog']
         assert updated['configPath'] is None
 
     @pytest.mark.asyncio
-    async def test_update_rejects_config_path_and_clear(self) -> None:
-        """Test giving both config_path and clear_config_path raises ValueError"""
-        await self.al.insert_analysis_runner_entry(self.get_test_analysis('<ar-guid>'))
+    @pytest.mark.project_roles(['writer'])
+    async def test_update_clears_config_path_when_none(self) -> None:
+        """Test a config_path of None clears it, and leaving it out does not"""
+        ar_entry = self.get_test_analysis('<ar-guid>')
+        ar_entry.config_path = 'config_path'
+        await self.al.insert_analysis_runner_entry(ar_entry)
+        ar_filter = AnalysisRunnerFilter(ar_guid=GenericFilter(eq='<ar-guid>'))
 
-        with pytest.raises(ValueError):
-            await self.al.update_analysis_runner_entry(
-                AnalysisRunnerUpdateBody(
-                    ar_guid='<ar-guid>',
-                    config_path='config_path',
-                    clear_config_path=True,
-                )
-            )
+        await self.al.update_analysis_runner_entry(
+            AnalysisRunnerUpdateBody(ar_guid='<ar-guid>', batch_url='new_batch_url')
+        )
+        (entry,) = await self.al.query(ar_filter)
+        assert entry.config_path == 'config_path'
+
+        await self.al.update_analysis_runner_entry(
+            AnalysisRunnerUpdateBody(ar_guid='<ar-guid>', config_path=None)
+        )
+        (entry,) = await self.al.query(ar_filter)
+        assert entry.config_path is None

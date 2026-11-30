@@ -3,6 +3,7 @@ from db.python.filters import GenericFilter
 from db.python.layers.base import BaseLayer
 from db.python.tables.analysis_runner import AnalysisRunnerFilter, AnalysisRunnerTable
 from db.python.utils import NotFoundError
+from models.base import NOT_SET
 from models.models.analysis_runner import (
     AnalysisRunnerInternal,
     AnalysisRunnerUpdateBody,
@@ -52,12 +53,8 @@ class AnalysisRunnerLayer(BaseLayer):
         """Update an AnalysisRunner entry, only the given fields are updated"""
         ar_guid = ar_update_body.ar_guid
 
-        if ar_update_body.clear_config_path and ar_update_body.config_path is not None:
-            raise ValueError('Cannot provide both config_path and clear_config_path')
-
         if (
-            ar_update_body.config_path is None
-            and not ar_update_body.clear_config_path
+            ar_update_body.config_path is NOT_SET
             and ar_update_body.batch_url is None
             and ar_update_body.submitting_user is None
             and ar_update_body.meta is None
