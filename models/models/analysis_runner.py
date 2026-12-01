@@ -1,4 +1,5 @@
 import datetime
+from typing import Any
 
 from models.base import NOT_SET, NotSet, SMBase
 from models.models.project import ProjectId
@@ -25,7 +26,7 @@ class AnalysisRunnerInternal(SMBase):
     hail_version: str | None
     batch_url: str
     submitting_user: str
-    meta: dict[str, str]
+    meta: dict[str, Any] = {}
 
     # on insert
     audit_log_id: int | None = None
@@ -74,7 +75,7 @@ class AnalysisRunner(SMBase):
     hail_version: str | None
     batch_url: str
     submitting_user: str
-    meta: dict[str, str]
+    meta: dict[str, Any]
     project: str
     audit_log_id: int | None
 
@@ -86,4 +87,4 @@ class AnalysisRunnerUpdateBody(SMBase):
     config_path: str | None | NotSet = NOT_SET
     batch_url: str | None = None
     submitting_user: str | None = None
-    meta: dict[str, str | None] | None = None
+    meta: dict[str, Any] | None = None
