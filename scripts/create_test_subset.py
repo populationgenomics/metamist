@@ -1,14 +1,28 @@
 #!/usr/bin/env python3
 
 """
-Example Invocation
+This example will populate acute-care-test with the metamist data for 4 random families:
 
 analysis-runner \
---dataset acute-care --description "populate acute care test subset" --output-dir "acute-care-test" \
---access-level full \
-scripts/create_test_subset.py --project acute-care --families 4
+    --dataset acute-care \
+    --description "populate acute care test subset" \
+    --output-dir "acute-care-test" \
+    --access-level full \
+    scripts/create_test_subset.py --project acute-care -f 4
 
-This example will populate acute-care-test with the metamist data for 4 families.
+Or populating acute-care-test with metamist data from a single exact family:
+
+analysis-runner \
+    --dataset acute-care \
+    ...
+    scripts/create_test_subset.py --project acute-care --families FAM_ID_1
+
+And to populate with 3 members of a single prod/main cohort:
+
+analysis-runner \
+    --dataset acute-care \
+    ...
+    scripts/create_test_subset.py --nsamples-cohort 3 --cohorts COH12345
 """
 
 import csv
@@ -1311,7 +1325,7 @@ if __name__ == '__main__':
     parser.add_argument(
         '--families',
         nargs='+',
-        help='Additional families to include.',
+        help='External IDs of additional families to include.',
         type=str,
         default={},
     )
