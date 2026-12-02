@@ -477,6 +477,8 @@ class GraphQLProject:
         root: GraphQLProject,
         id: GraphQLFilter[int] | None = None,
         external_id: GraphQLFilter[str] | None = None,
+        participant_id: GraphQLFilter[str] | None = None,
+        sample_id: GraphQLFilter[str] | None = None,
         meta: GraphQLMetaFilter | None = None,
     ) -> list[GraphQLFamily]:
         # don't need a data loader here as we're presuming we're not often running
@@ -488,6 +490,12 @@ class GraphQLProject:
                     id=id.to_internal_filter() if id else None,
                     external_id=external_id.to_internal_filter()
                     if external_id
+                    else None,
+                    participant_id=participant_id.to_internal_filter()
+                    if participant_id
+                    else None,
+                    sample_id=sample_id.to_internal_filter()
+                    if sample_id
                     else None,
                     meta=graphql_meta_filter_to_internal_filter(meta),
                 )
