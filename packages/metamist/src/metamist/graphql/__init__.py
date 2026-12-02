@@ -9,24 +9,22 @@ from json.decoder import JSONDecodeError
 from typing import Any, Dict  # noqa: UP035
 
 import backoff
-from gql import Client
+from gql import Client, GraphQLRequest
 from gql import gql as gql_constructor
 from gql.transport.aiohttp import AIOHTTPTransport
 from gql.transport.aiohttp import log as aiohttp_logger
 from gql.transport.exceptions import TransportServerError
 from gql.transport.requests import RequestsHTTPTransport
 from gql.transport.requests import log as requests_logger
-
-# this does not import itself, it imports the module
-from graphql import DocumentNode  # type: ignore
 from requests.exceptions import HTTPError
 
 import metamist.configuration
-from cpg_utils.cloud import get_google_identity_token
+from metamist.metamist_config import get_config
 
 
 _sync_client: Client | None = None
 _async_client: Client | None = None
+_metamist_config = get_config()
 
 
 def get_local_schema() -> str:
@@ -43,10 +41,10 @@ def get_sm_url():
 
 
 def configure_sync_client(
-    url: str = None,
-    schema: str = None,
-    auth_token: str = None,
-    force_recreate=False,
+    url: str | None = None,
+    schema: str | None = None,
+    auth_token: str | None = None,
+    force_recreate: bool = False,
     use_local_schema: bool = False,
 ):
     """Get sync gql Client"""
@@ -64,9 +62,7 @@ def configure_sync_client(
     if env == 'local':
         transport = RequestsHTTPTransport(url=url or get_sm_url())
     else:
-        token = auth_token or get_google_identity_token(
-            target_audience=metamist.configuration.sm_url
-        )
+        token = auth_token or _metamist_config.get_google_identity_token()
         transport = RequestsHTTPTransport(
             url=url or get_sm_url(),
             headers={'Authorization': f'Bearer {token}'},
@@ -81,10 +77,10 @@ def configure_sync_client(
 
 
 async def configure_async_client(
-    url: str = None,
-    schema: str = None,
-    auth_token: str = None,
-    force_recreate=False,
+    url: str | None = None,
+    schema: str | None = None,
+    auth_token: str | None = None,
+    force_recreate: bool = False,
     execute_timeout: int | float = 30,
 ) -> Client:
     """Configure an async client for use with the Metamist GraphQL API"""
@@ -97,9 +93,7 @@ async def configure_async_client(
     if env == 'local':
         transport = AIOHTTPTransport(url=url or get_sm_url())
     else:
-        token = auth_token or get_google_identity_token(
-            target_audience=metamist.configuration.sm_url
-        )
+        token = auth_token or _metamist_config.get_google_identity_token()
         transport = AIOHTTPTransport(
             url=url or get_sm_url(),
             headers={'Authorization': f'Bearer {token}'},
@@ -122,7 +116,7 @@ async def get_async_client():
 
 def gql(
     request_string: str, should_validate=False, use_local_schema=False
-) -> DocumentNode:
+) -> GraphQLRequest:
     """
     Given a String containing a GraphQL request, parse it into a Document.
     Optionally validate by fetching schema from metamist at SM_URL / SM_ENVIRONMENT
@@ -133,7 +127,7 @@ def gql(
     return doc
 
 
-def validate(doc: DocumentNode, client=None, use_local_schema=False):
+def validate(doc: GraphQLRequest, client=None, use_local_schema=False):
     """
     Validate a GraphQL document against the schema.
     Fetch schema from SM_URL / SM_ENVIRONMENT
@@ -157,7 +151,7 @@ def validate(doc: DocumentNode, client=None, use_local_schema=False):
     max_time=60,
 )
 def query(
-    _query: str | DocumentNode,
+    _query: str | GraphQLRequest,
     variables: dict | None = None,
     client: Client | None = None,
     log_response: bool = False,
@@ -172,7 +166,7 @@ def query(
         requests_logger.setLevel('WARNING')
 
     response = (client or configure_sync_client()).execute_sync(
-        _query if isinstance(_query, DocumentNode) else gql(_query),
+        _query if isinstance(_query, GraphQLRequest) else gql(_query),
         variable_values=variables,
     )
 
@@ -190,7 +184,7 @@ def query(
     max_time=60,
 )
 async def query_async(
-    _query: str | DocumentNode,
+    _query: str | GraphQLRequest,
     variables: dict | None = None,
     client: Client | None = None,
     log_response: bool = False,
@@ -208,7 +202,7 @@ async def query_async(
         client = await configure_async_client()
 
     response = await client.execute_async(
-        _query if isinstance(_query, DocumentNode) else gql(_query),
+        _query if isinstance(_query, GraphQLRequest) else gql(_query),
         variable_values=variables,
     )
 

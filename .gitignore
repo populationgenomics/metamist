@@ -17,6 +17,7 @@ sample_metadata/*
 
 packages/metamist/*
 !packages/metamist/pyproject.toml
+!packages/metamist/ruff.toml
 !packages/metamist/uv.lock
 !packages/metamist/MANIFEST.in
 !packages/metamist/src/
@@ -27,6 +28,8 @@ packages/metamist/src/metamist/*
 !packages/metamist/src/metamist/audit/
 !packages/metamist/src/metamist/graphql/
 packages/metamist/src/metamist/graphql/*.graphql
+!packages/metamist/src/metamist/metamist_config.py
+!packages/metamist/src/metamist/cli.py
 
 # We don't want to ignore the parser sub folder
 # since we do have sample_metadata/parsers that are not generated
@@ -66,11 +69,11 @@ web/src/__generated__
 # pyenv
 .python-version
 
-# mypy
-.mypy_cache/
 
-# pulumi config files
-Pulumi*.yaml
+
+# Don't version pulumi configs, these are stored in metamist-private
+deploy/Pulumi.development.yaml
+deploy/Pulumi.production.yaml
 
 # performance profile files
 profiles

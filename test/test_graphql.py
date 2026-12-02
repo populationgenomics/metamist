@@ -1,8 +1,10 @@
+import pytest
 from graphql.error import GraphQLError, GraphQLSyntaxError
 
 from metamist.graphql import configure_sync_client, gql, validate
 
 import api.graphql.schema
+from db.python.connect import Connection
 from db.python.layers import AnalysisLayer, ParticipantLayer
 from db.python.layers.family import FamilyLayer
 from models.enums import AnalysisStatus
@@ -15,7 +17,7 @@ from models.models import (
     SequencingGroupUpsertInternal,
 )
 from models.utils.sequencing_group_id_format import sequencing_group_id_format
-from test.testbase import DbIsolatedTest, run_as_sync
+from test.conftest import GraphQLQueryFunction
 
 
 default_assay_meta = {
@@ -93,14 +95,17 @@ query MyQuery($project: String!) {
 )
 
 
-class TestGraphQL(DbIsolatedTest):
+class TestGraphQL:
     """Test graphql functionality"""
 
-    @run_as_sync
-    async def setUp(self) -> None:
+    @pytest.fixture(autouse=True)
+    async def set_up(self, connection_with_project: Connection) -> None:
         """Setup the tests"""
-        super().setUp()
-        self.player = ParticipantLayer(self.connection)
+        self.player = ParticipantLayer(connection_with_project)
+        assert connection_with_project.project is not None
+        self.project_name = connection_with_project.project.name
+        self.flayer = FamilyLayer(connection_with_project)
+        self.alayer = AnalysisLayer(connection_with_project)
 
     def test_validate_local_schema(self):
         """
@@ -116,13 +121,13 @@ class TestGraphQL(DbIsolatedTest):
         """
         client = configure_sync_client(
             schema=api.graphql.schema.schema.as_str(),
-            auth_token='FAKE',  # type: ignore
+            auth_token='FAKE',
         )
         validate(TEST_QUERY, client=client)
 
     def test_bad_syntax_query(self):
         """Fail on bad syntax"""
-        with self.assertRaises(GraphQLSyntaxError):
+        with pytest.raises(GraphQLSyntaxError):
             gql(
                 """
             query MyQuery(badtoken $project: String!) {
@@ -143,15 +148,19 @@ class TestGraphQL(DbIsolatedTest):
                 }
         }"""
         )
-        with self.assertRaises(GraphQLError):
+        with pytest.raises(GraphQLError):
             validate(query, use_local_schema=True)
 
-    @run_as_sync
-    async def test_basic_graphql_query(self):
+    @pytest.mark.project_roles(['writer'])
+    @pytest.mark.asyncio
+    async def test_basic_graphql_query(self, graphql_query: GraphQLQueryFunction):
         """Test getting the summary for a project"""
         p = (await self.player.upsert_participants([_get_single_participant_upsert()]))[
             0
         ]
+        assert p.samples is not None
+        assert p.samples[0].sequencing_groups is not None
+        assert p.samples[0].sequencing_groups[0].assays is not None
 
         query = """
 query MyQuery($project: String!) {
@@ -170,32 +179,30 @@ query MyQuery($project: String!) {
     }
   }
 }"""
-        data = await self.run_graphql_query_async(
-            query, variables={'project': self.project_name}
-        )
+        data = (await graphql_query(query, variables={'project': self.project_name}))[
+            'data'
+        ]
+
         participants = data['project']['participants']
-        self.assertEqual(1, len(participants))
-        self.assertEqual(p.id, participants[0]['id'])
+        assert len(participants) == 1
+        assert p.id == participants[0]['id']
         samples = participants[0]['samples']
-        self.assertEqual(1, len(samples))
+        assert 1, len(samples)
 
-        self.assertEqual(p.samples[0].to_external().id, samples[0]['id'])
+        assert p.samples[0].to_external().id == samples[0]['id']
         sequencing_groups = samples[0]['sequencingGroups']
-        self.assertEqual(1, len(sequencing_groups))
-        self.assertEqual(
-            p.samples[0].sequencing_groups[0].to_external().id,
-            sequencing_groups[0]['id'],
-        )
-        assays = sequencing_groups[0]['assays']
-        self.assertEqual(
-            1, len(participants[0]['samples'][0]['sequencingGroups'][0]['assays'])
-        )
-        self.assertEqual(
-            p.samples[0].sequencing_groups[0].assays[0].id, assays[0]['id']
+        assert len(sequencing_groups) == 1
+        assert (
+            p.samples[0].sequencing_groups[0].to_external().id
+            == sequencing_groups[0]['id']
         )
 
-    @run_as_sync
-    async def test_query_sample_by_meta(self):
+        assays = sequencing_groups[0]['assays']
+        assert len(participants[0]['samples'][0]['sequencingGroups'][0]['assays']) == 1
+        assert p.samples[0].sequencing_groups[0].assays[0].id, assays[0]['id']
+
+    @pytest.mark.asyncio
+    async def test_query_sample_by_meta(self, graphql_query: GraphQLQueryFunction):
         """Test querying a participant"""
         await self.player.upsert_participant(
             ParticipantUpsertInternal(
@@ -219,28 +226,33 @@ query MyQuery($project: String!) {
             }
         }
     }"""
-        values = await self.run_graphql_query_async(
-            q, {'project': self.project_name, 'meta': {'thisKey': 'value'}}
-        )
+        values = (
+            await graphql_query(
+                q, {'project': self.project_name, 'meta': {'thisKey': 'value'}}
+            )
+        )['data']
+
         assert values
+        assert len(values['project']['participants'][0]['samples']) == 1
 
-        self.assertEqual(1, len(values['project']['participants'][0]['samples']))
-
-        values2 = await self.run_graphql_query_async(
+        values2 = await graphql_query(
             q, {'project': self.project_name, 'meta': {'thisKeyDoesNotExistEver': '-1'}}
         )
+
         assert values2
+        assert len(values2['data']['project']['participants'][0]['samples']) == 0
 
-        self.assertEqual(0, len(values2['project']['participants'][0]['samples']))
-
-    @run_as_sync
-    async def test_sg_analyses_query(self):
+    @pytest.mark.project_roles(['writer'])
+    @pytest.mark.asyncio
+    async def test_sg_analyses_query(self, graphql_query: GraphQLQueryFunction):
         """Example graphql query of analyses from sequencing-group"""
         p = await self.player.upsert_participant(_get_single_participant_upsert())
+        assert p.samples is not None
+        assert p.samples[0].sequencing_groups is not None
+        assert p.samples[0].sequencing_groups[0].id is not None
         sg_id = p.samples[0].sequencing_groups[0].id
 
-        alayer = AnalysisLayer(self.connection)
-        await alayer.create_analysis(
+        await self.alayer.create_analysis(
             AnalysisInternal(
                 sequencing_group_ids=[sg_id],
                 type='cram',
@@ -261,27 +273,29 @@ query MyQuery($sg_id: String!, $project: String!) {
   }
 }"""
 
-        resp = await self.run_graphql_query_async(
+        resp = await graphql_query(
             q,
             {'sg_id': sequencing_group_id_format(sg_id), 'project': self.project_name},
         )
-        self.assertIn('sequencingGroups', resp)
-        self.assertEqual(1, len(resp['sequencingGroups']))
-        self.assertIn('analyses', resp['sequencingGroups'][0])
-        self.assertEqual(1, len(resp['sequencingGroups'][0]['analyses']))
+        resp = resp['data']
+        assert 'sequencingGroups' in resp
+        assert len(resp['sequencingGroups']) == 1
+        assert 'analyses' in resp['sequencingGroups'][0]
+        assert len(resp['sequencingGroups'][0]['analyses']) == 1
         analyses = resp['sequencingGroups'][0]['analyses']
-        self.assertIn('id', analyses[0])
-        self.assertIn('meta', analyses[0])
-        self.assertIn('output', analyses[0])
+        assert 'id' in analyses[0]
+        assert 'meta' in analyses[0]
+        assert 'output' in analyses[0]
 
-    @run_as_sync
-    async def test_project_analyses_query_with_meta(self):
+    @pytest.mark.asyncio
+    async def test_project_analyses_query_with_meta(
+        self, graphql_query: GraphQLQueryFunction
+    ):
         """Tests filtering analyses with the meta field when querying through a project"""
-        alayer = AnalysisLayer(self.connection)
 
         test_meta_key = 'test_meta_key'
         test_meta_val = 'test_meta_value'
-        a_id = await alayer.create_analysis(
+        a_id = await self.alayer.create_analysis(
             AnalysisInternal(
                 status=AnalysisStatus.COMPLETED,
                 type='cram',
@@ -300,7 +314,7 @@ query MyQuery($project: String!) {{
 }}
         """
         # Use double curly braces {{ escape to a single { string literal.
-        resp = await self.run_graphql_query_async(
+        resp = await graphql_query(
             q,
             {
                 'project': self.project_name,
@@ -308,18 +322,19 @@ query MyQuery($project: String!) {{
                 'meta_value': test_meta_val,
             },
         )
-        self.assertIn('project', resp)
-        self.assertIn('analyses', resp['project'])
-        self.assertEqual(1, len(resp['project']['analyses']))
+        resp = resp['data']
+        assert 'project' in resp
+        assert 'analyses' in resp['project']
+        assert len(resp['project']['analyses']) == 1
 
         analysis_resp = resp['project']['analyses'][0]
-        self.assertIn('id', analysis_resp)
-        self.assertIn('meta', analysis_resp)
-        self.assertEqual(a_id, analysis_resp['id'])
-        self.assertDictEqual(analysis_resp['meta'], {test_meta_key: test_meta_val})
+        assert 'id' in analysis_resp
+        assert 'meta' in analysis_resp
+        assert a_id == analysis_resp['id']
+        assert analysis_resp['meta'] == {test_meta_key: test_meta_val}
 
-    @run_as_sync
-    async def test_participant_phenotypes(self):
+    @pytest.mark.asyncio
+    async def test_participant_phenotypes(self, graphql_query: GraphQLQueryFunction):
         """
         Test getting participant phentypes in graphql
         """
@@ -329,6 +344,7 @@ query MyQuery($project: String!) {{
                 external_ids={PRIMARY_EXTERNAL_ORG: 'Demeter'}, meta={}, samples=[]
             )
         )
+        assert p.id is not None
 
         phenotypes = {'phenotype1': 'value1', 'phenotype2': {'number': 123}}
         # insert participant_phenotypes
@@ -341,17 +357,16 @@ query MyQuery($pid: Int!) {
   }
 }"""
 
-        resp = await self.run_graphql_query_async(q, {'pid': p.id})
+        resp = (await graphql_query(q, {'pid': p.id}))['data']
 
-        self.assertIn('participant', resp)
-        self.assertIn('phenotypes', resp['participant'])
-        self.assertDictEqual(phenotypes, resp['participant']['phenotypes'])
+        assert 'participant' in resp
+        assert 'phenotypes' in resp['participant']
+        assert phenotypes == resp['participant']['phenotypes']
 
-    @run_as_sync
-    async def test_family_participants(self):
+    @pytest.mark.asyncio
+    @pytest.mark.project_roles(['writer'])
+    async def test_family_participants(self, graphql_query: GraphQLQueryFunction):
         """Test inserting + querying family participants from different directions"""
-        family_layer = FamilyLayer(self.connection)
-
         family_eid = 'family1'
 
         rows = [
@@ -360,7 +375,7 @@ query MyQuery($pid: Int!) {
             [family_eid, 'maternal1', None, None, 'f', '1', 'note3'],
         ]
 
-        await family_layer.import_pedigree(None, rows, create_missing_participants=True)
+        await self.flayer.import_pedigree(None, rows, create_missing_participants=True)
 
         q = """
 query MyQuery($project: String!) {
@@ -392,7 +407,7 @@ query MyQuery($project: String!) {
 }
 """
 
-        resp = await self.run_graphql_query_async(q, {'project': self.project_name})
+        resp = (await graphql_query(q, {'project': self.project_name}))['data']
         assert resp is not None
 
         family_simple_obj = {'family': {'externalId': family_eid}}
@@ -401,61 +416,55 @@ query MyQuery($project: String!) {
         families = resp['project']['families']
 
         participants_by_eid = {p['externalId']: p for p in participants}
-        self.assertEqual(3, len(participants))
+        assert len(participants) == 3
 
-        self.assertDictEqual(
-            {
-                'externalId': 'individual1',
-                'families': [{'externalId': family_eid}],
-                'familyParticipants': [
-                    {'affected': 1, 'notes': 'note1', **family_simple_obj}
-                ],
-            },
-            participants_by_eid['individual1'],
-        )
-        self.assertEqual(1, len(participants_by_eid['individual1']['families']))
+        assert {
+            'externalId': 'individual1',
+            'families': [{'externalId': family_eid}],
+            'familyParticipants': [
+                {'affected': 1, 'notes': 'note1', **family_simple_obj}
+            ],
+        } == participants_by_eid['individual1']
 
-        self.assertEqual(1, len(families))
-        self.assertEqual(family_eid, families[0]['externalId'])
+        assert len(participants_by_eid['individual1']['families']) == 1
+
+        assert len(families) == 1
+        assert family_eid == families[0]['externalId']
 
         sorted_fps = sorted(
             families[0]['familyParticipants'],
             key=lambda x: x['participant']['externalId'],
         )
-        self.assertListEqual(
-            sorted_fps,
-            [
-                {
-                    'affected': 1,
-                    'notes': 'note1',
-                    'participant': {'externalId': 'individual1'},
-                },
-                {
-                    'affected': 1,
-                    'notes': 'note3',
-                    'participant': {'externalId': 'maternal1'},
-                },
-                {
-                    'affected': 0,
-                    'notes': 'note2',
-                    'participant': {'externalId': 'paternal1'},
-                },
-            ],
-        )
+        assert sorted_fps == [
+            {
+                'affected': 1,
+                'notes': 'note1',
+                'participant': {'externalId': 'individual1'},
+            },
+            {
+                'affected': 1,
+                'notes': 'note3',
+                'participant': {'externalId': 'maternal1'},
+            },
+            {
+                'affected': 0,
+                'notes': 'note2',
+                'participant': {'externalId': 'paternal1'},
+            },
+        ]
 
-    @run_as_sync
-    async def test_query_family_by_meta(self):
+    @pytest.mark.asyncio
+    @pytest.mark.project_roles(['writer'])
+    async def test_query_family_by_meta(self, graphql_query: GraphQLQueryFunction):
         """Test querying families by meta field"""
-        family_layer = FamilyLayer(self.connection)
-
         # Create two families with different meta
-        fid1 = await family_layer.create_family(
+        fid1 = await self.flayer.create_family(
             external_ids={PRIMARY_EXTERNAL_ORG: 'family_with_meta'},
             description='Test family 1',
             coded_phenotype='phenotype1',
             meta={'study': 'study_a', 'priority': 'high'},
         )
-        fid2 = await family_layer.create_family(
+        fid2 = await self.flayer.create_family(
             external_ids={PRIMARY_EXTERNAL_ORG: 'family_other_meta'},
             description='Test family 2',
             coded_phenotype='phenotype2',
@@ -474,43 +483,54 @@ query MyQuery($project: String!) {
             }
         }"""
         # Filter by study=study_a - should return only family 1
-        values = await self.run_graphql_query_async(
-            q, {'project': self.project_name, 'meta': {'study': 'study_a'}}
-        )
+        values = (
+            await graphql_query(
+                q, {'project': self.project_name, 'meta': {'study': 'study_a'}}
+            )
+        )['data']
         assert values
 
         families = values['project']['families']
-        self.assertEqual(1, len(families))
-        self.assertEqual(fid1, families[0]['id'])
-        self.assertEqual('family_with_meta', families[0]['externalId'])
-        self.assertEqual('study_a', families[0]['meta']['study'])
+        assert len(families) == 1
+        assert fid1 == families[0]['id']
+        assert families[0]['externalId'] == 'family_with_meta'
+        assert families[0]['meta']['study'] == 'study_a'
 
         # Filter by priority=low - should return only family 2
-        values2 = await self.run_graphql_query_async(
-            q, {'project': self.project_name, 'meta': {'priority': 'low'}}
-        )
+        values2 = (
+            await graphql_query(
+                q, {'project': self.project_name, 'meta': {'priority': 'low'}}
+            )
+        )['data']
         assert values2
 
         families2 = values2['project']['families']
-        self.assertEqual(1, len(families2))
-        self.assertEqual(fid2, families2[0]['id'])
+        assert len(families2) == 1
+        assert fid2 == families2[0]['id']
 
         # Filter by non-existent meta - should return empty
-        values3 = await self.run_graphql_query_async(
-            q, {'project': self.project_name, 'meta': {'nonexistent': 'value'}}
-        )
+        values3 = (
+            await graphql_query(
+                q, {'project': self.project_name, 'meta': {'nonexistent': 'value'}}
+            )
+        )['data']
         assert values3
 
-        self.assertEqual(0, len(values3['project']['families']))
+        assert len(values3['project']['families']) == 0
 
-    @run_as_sync
-    async def test_get_project_name_from_analysis(self):
+    @pytest.mark.project_roles(['writer'])
+    @pytest.mark.asyncio
+    async def test_get_project_name_from_analysis(
+        self, graphql_query: GraphQLQueryFunction
+    ):
         """Test getting project name from analysis"""
         p = await self.player.upsert_participant(_get_single_participant_upsert())
+        assert p.samples is not None
+        assert p.samples[0].sequencing_groups is not None
+        assert p.samples[0].sequencing_groups[0].id is not None
         sg_id = p.samples[0].sequencing_groups[0].id
 
-        alayer = AnalysisLayer(self.connection)
-        await alayer.create_analysis(
+        await self.alayer.create_analysis(
             AnalysisInternal(
                 sequencing_group_ids=[sg_id],
                 type='cram',
@@ -532,9 +552,9 @@ query MyQuery($sg_id: String!) {
   }
 }"""
 
-        resp = await self.run_graphql_query_async(
-            q, {'sg_id': sequencing_group_id_format(sg_id)}
-        )
-        self.assertIn('sequencingGroups', resp)
+        resp = (await graphql_query(q, {'sg_id': sequencing_group_id_format(sg_id)}))[
+            'data'
+        ]
+        assert 'sequencingGroups' in resp
         project_name = resp['sequencingGroups'][0]['analyses'][0]['project']['name']
-        self.assertEqual(self.project_name, project_name)
+        assert self.project_name == project_name

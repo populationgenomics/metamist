@@ -2,7 +2,6 @@ import os
 
 # from pathlib import Path
 import re
-from typing import TypeAlias
 
 from google.api_core.exceptions import NotFound
 from google.cloud.storage import Blob, Client
@@ -12,7 +11,7 @@ from api.settings import METAMIST_GCP_PROJECT
 from models.base import SMBase, parse_sql_bool
 
 
-RecursiveDict: TypeAlias = dict[str, 'str | RecursiveDict']
+type RecursiveDict = dict[str, 'str | RecursiveDict']
 
 GCS_CLIENT = None
 
@@ -75,7 +74,7 @@ class OutputFileInternal(SMBase):
             file_checksum=kwargs['file_checksum'],
             size=kwargs['size'],
             meta=kwargs['meta'],
-            valid=parse_sql_bool(kwargs['valid']),
+            valid=parse_sql_bool(kwargs['valid']) or False,
             secondary_files=kwargs.get('secondary_files', {}),
         )
 
@@ -197,11 +196,31 @@ class OutputFileInternal(SMBase):
         }
 
     @staticmethod
+    def not_found(path: str) -> OutputFileInternal:
+        """
+        Stand-in for an output that wasn't found when it was registered, so it
+        keeps the same shape as a found file. Fields we can't know are left empty.
+        """
+        params = OutputFileInternal.extract_bucket_params(path)
+        basename = params.get('basename') or os.path.basename(path.rstrip('/'))  # noqa: PTH119
+        nameroot, nameext = os.path.splitext(basename)  # noqa: PTH122
+        return OutputFileInternal(
+            path=path,
+            basename=basename,
+            dirname=params.get('dirname', ''),
+            nameroot=nameroot,
+            nameext=nameext,
+            file_checksum=None,
+            size=0,
+            valid=False,
+        )
+
+    @staticmethod
     def get_file_info(
         path: str,
         client: Client | None = None,
         blobs: list[Blob] | None = None,
-    ) -> 'OutputFileInternal | None':
+    ) -> OutputFileInternal | None:
         """Get file info for file at given path"""
         try:
             if not client:
@@ -258,7 +277,7 @@ class OutputFileInternal(SMBase):
                 valid=valid,
                 secondary_files=None,
             )
-        except (FileNotFoundError, ValueError):
+        except FileNotFoundError, ValueError:
             return None
 
     @staticmethod
@@ -287,7 +306,7 @@ class OutputFileInternal(SMBase):
             # We ensure the necessary keys exist in the current dictionary before adding the content.
             for key in path[:-1]:
                 if key.isdigit():
-                    key = int(key)  # type: ignore [assignment]  # noqa: PLW2901
+                    key = int(key)  # noqa: PLW2901
                     if key not in current:
                         current[key] = {}
                     current = current[key]
@@ -299,7 +318,7 @@ class OutputFileInternal(SMBase):
             # We add the content to the final key in the current dictionary.
             final_key = path[-1]
             if final_key.isdigit():
-                final_key = int(final_key)  # type: ignore [assignment]
+                final_key = int(final_key)
                 current[final_key] = content
             elif final_key in current:
                 if isinstance(current[final_key], dict):
@@ -328,7 +347,7 @@ class OutputFileInternal(SMBase):
             if isinstance(file, tuple):
                 file_obj, json_structure = file
                 file_obj = file_obj.model_dump()
-                fields = OutputFileInternal.model_fields.keys()  # type:ignore[attr-defined]
+                fields = OutputFileInternal.model_fields.keys()
 
                 # Populate the file_root dictionary with the fields from the file_obj.
                 for field in fields:

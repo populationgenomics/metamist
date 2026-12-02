@@ -1,7 +1,7 @@
 import logging
 from typing import Any
 
-from models.base import SMBase, parse_sql_dict
+from models.base import SMBase
 
 
 class FamilySimpleInternal(SMBase):
@@ -30,13 +30,6 @@ class FamilyInternal(SMBase):
     coded_phenotype: str | None = None
     meta: dict[str, Any] | None = None
 
-    @staticmethod
-    def from_db(d):
-        """From DB fields"""
-        external_ids = parse_sql_dict(d.pop('external_ids', {}))
-        meta = parse_sql_dict(d.pop('meta', {}))
-        return FamilyInternal(**d, external_ids=external_ids, meta=meta)
-
     def to_external(self):
         """Convert to external model"""
         return Family(
@@ -60,7 +53,7 @@ class FamilySimple(SMBase):
 class Family(SMBase):
     """Family model"""
 
-    id: int | None
+    id: int
     external_ids: dict[str, str]
     project: int
     description: str | None = None
@@ -263,7 +256,7 @@ class PedRow:
         return f'PedRow: {self.individual_id} ({self.sex})'
 
     @staticmethod
-    def order(rows: list['PedRow']) -> list['PedRow']:
+    def order(rows: list[PedRow]) -> list[PedRow]:
         """
         Order a list of PedRows, but also validates:
         - There are no circular dependencies
@@ -303,7 +296,7 @@ class PedRow:
         return ordered
 
     @staticmethod
-    def validate_sexes(rows: list['PedRow'], throws=True) -> bool:
+    def validate_sexes(rows: list[PedRow], throws=True) -> bool:
         """
         Validate that individuals listed as mothers and fathers
         have either unknown sex, male if paternal, and female if maternal.

@@ -175,7 +175,7 @@ def prepare_field_for_export(field_value: Any) -> str:
 
 def prepare_participants_for_export(
     participants: list[NestedParticipant], fields: ExportProjectParticipantFields | None
-) -> Generator[tuple[str, ...], None, None]:
+) -> Generator[tuple[str, ...]]:
     """Prepare participants for export"""
     _fields = fields.fields if fields else None
     if not _fields:
@@ -264,7 +264,7 @@ async def search_by_keyword(
         if res.data.project in pmap:
             # the solution to the type issue is to create internal / external models
             # and convert between them for transport
-            res.data.project = pmap[res.data.project].name  # type: ignore
+            res.data.project = pmap[res.data.project].name
         else:
             res.data.project = str(res.data.project)
 
