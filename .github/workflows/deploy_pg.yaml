@@ -14,11 +14,10 @@ concurrency:
 permissions: {}
 
 jobs:
-  # @TODO re-enable this when ready
-  # unittests:
-  #   uses: './.github/workflows/test.yaml'
-  #   secrets:
-  #     CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+  unittests:
+    uses: './.github/workflows/test.yaml'
+    secrets:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
   deploy:
     runs-on: ubuntu-latest
