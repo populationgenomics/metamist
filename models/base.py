@@ -9,8 +9,10 @@ from pydantic.main import BaseModel
 # type to force openapi generator to allow for Nones (it will actually allow Any)
 OpenApiGenNoneType = bytes | None
 
+
 class NotSet(Enum):
     NOT_SET = 'NOT_SET'
+
 
 NOT_SET = NotSet.NOT_SET
 

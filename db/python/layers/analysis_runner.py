@@ -59,9 +59,7 @@ class AnalysisRunnerLayer(BaseLayer):
             and ar_update_body.submitting_user is None
             and ar_update_body.meta is None
         ):
-            raise ValueError(
-                'No input field to update AnalysisRunner entry.'
-            )
+            raise ValueError('No input field to update AnalysisRunner entry.')
 
         ar_entries = await self.at.query(
             AnalysisRunnerFilter(ar_guid=GenericFilter(eq=ar_guid))
