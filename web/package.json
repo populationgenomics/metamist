@@ -29,7 +29,7 @@
         "react-icons": "^5.2.1",
         "react-markdown": "^7.1.0",
         "react-responsive": "^9.0.2",
-        "react-router-dom": "^6.0.1",
+        "react-router-dom": "^7.18.7",
         "react-syntax-highlighter": "^15.4.4",
         "react-use": "^17.5.1",
         "react-virtuoso": "^4.6.3",
