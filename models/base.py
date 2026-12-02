@@ -11,6 +11,8 @@ OpenApiGenNoneType = bytes | None
 
 
 class NotSet(Enum):
+    """When input field not provided, distinct from an explicit None"""
+
     NOT_SET = 'NOT_SET'
 
 
