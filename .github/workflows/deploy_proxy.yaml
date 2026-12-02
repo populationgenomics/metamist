@@ -1,11 +1,11 @@
-name: Deploy
+name: Deploy Proxy
 on:
   # Building on manual dispatch, and pushes to dev / main. But restricting
   workflow_dispatch:
   push:
     branches:
-      - main
-      - dev
+      - proxy-main
+      - proxy-dev
 
 permissions: {}
 
@@ -73,7 +73,7 @@ jobs:
 
       - name: prepare-deployment
         run: |
-          if [[ $GITHUB_REF == 'refs/heads/main' ]]; then
+          if [[ $GITHUB_REF == 'refs/heads/proxy-main' ]]; then
             echo DEPLOYMENT_TYPE=prod >> $GITHUB_ENV
             echo SM_ENVIRONMENT=production >> $GITHUB_ENV
           else
@@ -108,32 +108,13 @@ jobs:
             -f deploy/api/Dockerfile \
             .
 
-      - name: Build python package
-        run: |
-          pushd packages/metamist
-          uv build --sdist --out-dir dist
-          popd
-
-      - name: Smoke test python package
-        run: |
-          # There should only be one tarball here but a loop means
-          # we don't need to work out what the filename ended up being
-          for tarball in packages/metamist/dist/*.tar.gz; do
-            echo "Testing package dist $tarball"
-            uv run \
-              --with "$tarball" \
-              --no-project \
-              --isolated \
-              -- python -c "import metamist;"
-          done
-
       - name: "push server image"
         run: |
           docker push $SM_DOCKER
 
       - name: "deploy to Cloud Run"
         run: |
-          if [[ $GITHUB_REF == 'refs/heads/main' ]]; then
+          if [[ $GITHUB_REF == 'refs/heads/proxy-main' ]]; then
             gcloud_deploy_name=sample-metadata-api
           else
             gcloud_deploy_name=sample-metadata-api-dev
@@ -142,10 +123,3 @@ jobs:
             $gcloud_deploy_name --image $SM_DOCKER \
             --region australia-southeast1 --no-allow-unauthenticated \
             --platform managed
-
-      - name: Publish package
-        if: github.ref == 'refs/heads/main'
-        uses: pypa/gh-action-pypi-publish@release/v1
-        with:
-          packages-dir: packages/metamist/dist
-          skip-existing: true
