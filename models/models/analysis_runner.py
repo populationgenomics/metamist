@@ -26,7 +26,7 @@ class AnalysisRunnerInternal(SMBase):
     hail_version: str | None
     batch_url: str
     submitting_user: str
-    meta: dict[str, Any] = {}
+    meta: dict[str, Any]
 
     # on insert
     audit_log_id: int | None = None
@@ -86,5 +86,5 @@ class AnalysisRunnerUpdateBody(SMBase):
     ar_guid: str
     config_path: str | None | NotSet = NOT_SET
     batch_url: str | None = None
-    submitting_user: str | None = None
     meta: dict[str, Any] | None = None
+    submitting_user: str | None = None

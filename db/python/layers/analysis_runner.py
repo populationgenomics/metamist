@@ -56,8 +56,8 @@ class AnalysisRunnerLayer(BaseLayer):
         if (
             ar_update_body.config_path is NOT_SET
             and ar_update_body.batch_url is None
+            and not ar_update_body.meta
             and ar_update_body.submitting_user is None
-            and ar_update_body.meta is None
         ):
             raise ValueError('No input field to update AnalysisRunner entry.')
 
