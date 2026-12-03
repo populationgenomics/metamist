@@ -15,8 +15,8 @@ from test.conftest import GraphQLQueryFunction
 
 
 QUERY_BY_CONFIG_PATH = """
-query AnalysisRunners($projects: [Int!]!, $configPath: StrGraphQLFilter!) {
-    analysisRunners(project: {in_: $projects}, configPath: $configPath) {
+query AnalysisRunners($projects: [String!]!, $configPath: StrGraphQLFilter!) {
+    analysisRunnerLogs(project: {in_: $projects}, configPath: $configPath) {
         arGuid
         configPath
         project { name }
@@ -26,7 +26,7 @@ query AnalysisRunners($projects: [Int!]!, $configPath: StrGraphQLFilter!) {
 
 QUERY_BY_AR_GUID = """
 query AnalysisRunners($arGuids: [String!]!) {
-    analysisRunners(arGuid: {in_: $arGuids}) {
+    analysisRunnerLogs(arGuid: {in_: $arGuids}) {
         arGuid
         project { name }
     }
@@ -35,7 +35,7 @@ query AnalysisRunners($arGuids: [String!]!) {
 
 QUERY_WITHOUT_PROJECT_OR_AR_GUID = """
 query AnalysisRunners {
-    analysisRunners(configPath: {isnull: true}) {
+    analysisRunnerLogs(configPath: {isnull: true}) {
         arGuid
     }
 }
@@ -55,8 +55,8 @@ mutation UpdateAnalysisRunner($arGuid: String!, $update: AnalysisRunnerUpdateInp
 """
 
 QUERY_PENDING_BY_META = """
-query AnalysisRunners($projects: [Int!]!, $meta: JSON!) {
-    analysisRunners(
+query AnalysisRunners($projects: [String!]!, $meta: JSON!) {
+    analysisRunnerLogs(
         project: {in_: $projects}, configPath: {isnull: true}, meta: $meta
     ) {
         arGuid
@@ -319,7 +319,7 @@ class TestAnalysisRunner:
             QUERY_BY_AR_GUID,
             {'arGuids': ['<ar-guid-1>', '<ar-guid-2>', '<ar-guid-3>']},
         )
-        ar_entries = result['data']['analysisRunners']
+        ar_entries = result['data']['analysisRunnerLogs']
         ar_guids = [ar['arGuid'] for ar in ar_entries]
         assert '<ar-guid-1>' in ar_guids
         assert '<ar-guid-2>' in ar_guids
@@ -351,9 +351,9 @@ class TestAnalysisRunner:
         async def get_ids_given_config_path(config_path: dict) -> list[str]:
             result = await graphql_query(
                 QUERY_BY_CONFIG_PATH,
-                {'projects': [self.project_id], 'configPath': config_path},
+                {'projects': [self.project_name], 'configPath': config_path},
             )
-            return [ar['arGuid'] for ar in result['data']['analysisRunners']]
+            return [ar['arGuid'] for ar in result['data']['analysisRunnerLogs']]
 
         assert await get_ids_given_config_path({'isnull': True}) == ['<ar-guid-null>']
         assert await get_ids_given_config_path({'eq': resolved_value}) == [
@@ -405,11 +405,11 @@ class TestAnalysisRunner:
         result = await graphql_query(
             QUERY_PENDING_BY_META,
             {
-                'projects': [self.project_id],
+                'projects': [self.project_name],
                 'meta': {'key': {'eq': 'value'}},
             },
         )
-        assert result['data']['analysisRunners'] == [
+        assert result['data']['analysisRunnerLogs'] == [
             {
                 'arGuid': '<ar-guid-pending>',
                 'configPath': None,

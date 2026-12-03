@@ -55,7 +55,7 @@ class AnalysisRunnerLayer(BaseLayer):
         if (
             ar_update_body.config_path is None
             and ar_update_body.batch_url is None
-            and ar_update_body.meta is None
+            and not ar_update_body.meta
         ):
             raise ValueError('Must provide config_path, batch_url or meta')
 

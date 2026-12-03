@@ -1,5 +1,6 @@
 import dataclasses
 import datetime
+from typing import Any
 
 from psycopg import sql
 from psycopg.errors import UniqueViolation
@@ -102,7 +103,7 @@ class AnalysisRunnerTable(DbBase):
         ar_guid: str,
         config_path: str | None = None,
         batch_url: str | None = None,
-        meta: dict[str, str | None] | None = None,
+        meta: dict[str, Any] | None = None,
     ) -> None:
         """
         Update an existing AnalysisRunner entry, only the given fields are updated
