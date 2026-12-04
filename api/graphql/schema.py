@@ -35,6 +35,7 @@ from db.python.layers import (
     SampleLayer,
     SequencingGroupLayer,
 )
+from db.python.layers.participant import ParticipantLayer
 from db.python.tables.analysis import AnalysisFilter
 from db.python.tables.analysis_runner import AnalysisRunnerFilter
 from db.python.tables.assay import AssayFilter
@@ -477,6 +478,8 @@ class GraphQLProject:
         root: GraphQLProject,
         id: GraphQLFilter[int] | None = None,
         external_id: GraphQLFilter[str] | None = None,
+        participant_id: GraphQLFilter[int] | None = None,
+        sample_id: GraphQLFilter[str] | None = None,
         meta: GraphQLMetaFilter | None = None,
     ) -> list[GraphQLFamily]:
         # don't need a data loader here as we're presuming we're not often running
@@ -488,6 +491,12 @@ class GraphQLProject:
                     id=id.to_internal_filter() if id else None,
                     external_id=external_id.to_internal_filter()
                     if external_id
+                    else None,
+                    participant_id=participant_id.to_internal_filter()
+                    if participant_id
+                    else None,
+                    sample_id=sample_id.to_internal_filter()
+                    if sample_id
                     else None,
                     meta=graphql_meta_filter_to_internal_filter(meta),
                 )
@@ -684,6 +693,28 @@ class GraphQLProject:
         counts = await loader.load(root.id)
 
         return GraphQLSequencingGroupsByDate.from_dict(counts)
+
+    @strawberry.field()
+    async def seqr_individual_template(
+        self,
+        info: Info[GraphQLContext, Query],
+        root: Project,
+        external_participant_ids: list[str] | None = None,
+        replace_with_participant_external_ids: bool = True,
+    ) -> strawberry.scalars.JSON:
+        async with info.context.get_connection() as connection:
+            participant_layer = ParticipantLayer(connection)
+
+            if not root.id:
+                raise ValueError('Project must have an id')
+
+            resp = await participant_layer.get_seqr_individual_template(
+                project=root.id,
+                external_participant_ids=external_participant_ids,
+                replace_with_participant_external_ids=replace_with_participant_external_ids,
+            )
+
+            return cast(strawberry.scalars.JSON, resp)
 
 
 @strawberry.type
