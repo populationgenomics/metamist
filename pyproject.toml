@@ -47,7 +47,6 @@ dev = [
     "pytz>=2025.2",
     "testcontainers~=4.14",
     "httpx~=0.28.0",
-    "pip-audit~=2.10",
     "strawberry-graphql[debug-server]~=0.291.0",
     "metamist",
     "ruff>=0.15.0",
