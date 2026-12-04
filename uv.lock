@@ -1393,7 +1393,7 @@ wheels = [
 
 [[package]]
 name = "metamist"
-version = "8.0.0"
+version = "8.1.0"
 source = { editable = "packages/metamist" }
 dependencies = [
     { name = "backoff" },
@@ -1424,7 +1424,7 @@ requires-dist = [
 
 [[package]]
 name = "metamist-root"
-version = "8.0.0"
+version = "8.1.0"
 source = { virtual = "." }
 dependencies = [
     { name = "aiohttp" },
