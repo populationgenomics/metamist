@@ -28,7 +28,7 @@ from db.python.utils import get_logger
 
 
 # This tag is automatically updated by bump-my-version
-_VERSION = '8.0.0'
+_VERSION = '8.1.0'
 
 
 logger = get_logger()
