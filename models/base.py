@@ -1,4 +1,5 @@
 import json
+from enum import Enum
 
 from pydantic import ConfigDict
 from pydantic.main import BaseModel
@@ -8,6 +9,14 @@ from pydantic.main import BaseModel
 # type to force openapi generator to allow for Nones (it will actually allow Any)
 OpenApiGenNoneType = bytes | None
 
+
+class NotSet(Enum):
+    """When input field not provided, distinct from an explicit None"""
+
+    NOT_SET = 'NOT_SET'
+
+
+NOT_SET = NotSet.NOT_SET
 
 # The primary {sample,participant}_external_id entry, previously {sample,participant}.external_id
 # TODO This will eventually be removed when all analysis endpoints have been updated to record an external org
