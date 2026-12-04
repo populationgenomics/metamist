@@ -293,8 +293,8 @@ class AssayTable(DbBase):
 
         _query = """
             INSERT INTO assay
-                (sample_id, meta, type, audit_log_id)
-            VALUES (%(sample_id)s, %(meta)s, %(type)s, %(audit_log_id)s)
+                (sample_id, meta, type, audit_log_id, status)
+            VALUES (%(sample_id)s, %(meta)s, %(type)s, %(audit_log_id)s, 'active')
             RETURNING id
         """
 
