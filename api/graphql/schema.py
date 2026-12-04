@@ -477,7 +477,7 @@ class GraphQLProject:
         root: GraphQLProject,
         id: GraphQLFilter[int] | None = None,
         external_id: GraphQLFilter[str] | None = None,
-        participant_id: GraphQLFilter[str] | None = None,
+        participant_id: GraphQLFilter[int] | None = None,
         sample_id: GraphQLFilter[str] | None = None,
         meta: GraphQLMetaFilter | None = None,
     ) -> list[GraphQLFamily]:
