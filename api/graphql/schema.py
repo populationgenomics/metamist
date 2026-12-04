@@ -35,6 +35,7 @@ from db.python.layers import (
     SampleLayer,
     SequencingGroupLayer,
 )
+from db.python.layers.participant import ParticipantLayer
 from db.python.tables.analysis import AnalysisFilter
 from db.python.tables.analysis_runner import AnalysisRunnerFilter
 from db.python.tables.assay import AssayFilter
@@ -692,6 +693,28 @@ class GraphQLProject:
         counts = await loader.load(root.id)
 
         return GraphQLSequencingGroupsByDate.from_dict(counts)
+
+    @strawberry.field()
+    async def seqr_individual_template(
+        self,
+        info: Info[GraphQLContext, Query],
+        root: Project,
+        external_participant_ids: list[str] | None = None,
+        replace_with_participant_external_ids: bool = True,
+    ) -> strawberry.scalars.JSON:
+        async with info.context.get_connection() as connection:
+            participant_layer = ParticipantLayer(connection)
+
+            if not root.id:
+                raise ValueError('Project must have an id')
+
+            resp = await participant_layer.get_seqr_individual_template(
+                project=root.id,
+                external_participant_ids=external_participant_ids,
+                replace_with_participant_external_ids=replace_with_participant_external_ids,
+            )
+
+            return cast(strawberry.scalars.JSON, resp)
 
 
 @strawberry.type

@@ -733,12 +733,11 @@ class ParticipantLayer(BaseLayer):
         internal_to_external_fid_map = {}
 
         if external_participant_ids or internal_participant_ids:
-            assert self.connection.project_id
             pids = set(internal_participant_ids or [])
             if external_participant_ids:
                 pid_map = await self.get_id_map_by_external_ids(
                     external_participant_ids,
-                    project=self.connection.project_id,
+                    project=project,
                     allow_missing=False,
                 )
                 pids |= set(pid_map.values())
