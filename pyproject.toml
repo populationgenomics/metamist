@@ -18,7 +18,7 @@ dependencies = [
     "cryptography~=46.0",
     "duckdb~=1.4",
     "fastapi[all]~=0.128.0",
-    "fsspec==2026.1.0",
+    "fsspec==2026.6.0",
     "google-cloud-bigquery~=3.40",
     "google-cloud-logging~=3.13",
     "google-cloud-pubsub~=2.34",
