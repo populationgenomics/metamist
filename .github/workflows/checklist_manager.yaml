@@ -13,7 +13,7 @@ jobs:
       pull-requests: write
       contents: write
     steps:
-      - uses: actions/checkout@v4.4.0
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
@@ -27,7 +27,7 @@ jobs:
           YQ_VERSION: latest
 
       - name: Run checklist manager
-        uses: actions/github-script@v7.1.0
+        uses: actions/github-script@v9.0.0
         env:
           config: ${{ steps.load-config.outputs.config }}
         with:
