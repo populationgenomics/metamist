@@ -4,69 +4,54 @@
 version: 'v0.0.3'
 workflows:
     '.github/workflows/checklist_manager.yaml':
-        - 'actions/checkout@v4.4.0'
-        - 'actions/github-script@v7.1.0'
+        - 'actions/checkout@v7.0.1'
+        - 'actions/github-script@v9.0.0'
     '.github/workflows/deploy_pg.yaml':
-        - 'actions/checkout@v6.0.0'
-        - 'actions/setup-java@v5.7.0'
-        - 'actions/setup-python@v6.1.0'
-        - 'astral-sh/setup-uv@v7.1.4'
+        - 'actions/checkout@v7.0.1'
+        - 'actions/setup-java@v6.3.0'
+        - 'actions/setup-python@v7.1.0'
+        - 'astral-sh/setup-uv@v10.4.2'
         - 'google-github-actions/auth@v3.0.0'
         - 'google-github-actions/setup-gcloud@v3.0.1'
-        - 'pulumi/actions@v6.6.1'
+        - 'pulumi/actions@v7.2.0'
         - 'pypa/gh-action-pypi-publish@v1.14.3'
     '.github/workflows/lint.yaml':
-        - 'actions/checkout@v6.1.0'
-        - 'actions/setup-java@v5.7.0'
-        - 'actions/setup-python@v6.3.0'
-        - 'astral-sh/setup-uv@v8.1.0'
+        - 'actions/checkout@v7.0.1'
+        - 'actions/setup-java@v6.3.0'
+        - 'actions/setup-python@v7.1.0'
+        - 'astral-sh/setup-uv@v10.4.2'
         - 'github/gh-actions-lock@verify/v0.5.1'
     '.github/workflows/test.yaml':
-        - 'actions/checkout@v5.1.0'
-        - 'actions/github-script@v8.0.0'
-        - 'actions/setup-java@v5.7.0'
-        - 'actions/setup-python@v6.3.0'
-        - 'actions/upload-artifact@v5.0.0'
-        - 'astral-sh/setup-uv@v6.8.0'
-        - 'codecov/codecov-action@v4.6.0'
+        - 'actions/checkout@v7.0.1'
+        - 'actions/github-script@v9.0.0'
+        - 'actions/setup-java@v6.3.0'
+        - 'actions/setup-python@v7.1.0'
+        - 'actions/upload-artifact@v7.0.2'
+        - 'astral-sh/setup-uv@v10.4.2'
+        - 'codecov/codecov-action@v7.1.1'
     '.github/workflows/trigger_migration.yaml':
-        - 'actions/checkout@v6.0.0'
+        - 'actions/checkout@v7.0.1'
         - 'google-github-actions/auth@v3.0.0'
         - 'google-github-actions/setup-gcloud@v3.0.1'
 dependencies:
-    'actions/checkout@v4.4.0':
-        ref: 'v4.4.0'
-        commit: 'sha1-11d5960a326750d5838078e36cf38b85af677262'
+    'actions/checkout@v7.0.1':
+        ref: 'v7.0.1'
+        commit: 'sha1-3d3c42e5aac5ba805825da76410c181273ba90b1'
         owner_id: 44036562
         repo_id: 197814629
-    'actions/checkout@v5.1.0':
-        ref: 'v5.1.0'
-        commit: 'sha1-fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09'
-        owner_id: 44036562
-        repo_id: 197814629
-    'actions/checkout@v6.0.0':
-        ref: 'v6.0.0'
-        commit: 'sha1-1af3b93b6815bc44a9784bd300feb67ff0d1eeb3'
-        owner_id: 44036562
-        repo_id: 197814629
-    'actions/checkout@v6.1.0':
-        ref: 'v6.1.0'
-        commit: 'sha1-d23441a48e516b6c34aea4fa41551a30e30af803'
-        owner_id: 44036562
-        repo_id: 197814629
-    'actions/github-script@v7.1.0':
-        ref: 'v7.1.0'
-        commit: 'sha1-f28e40c7f34bde8b3046d885e986cb6290c5673b'
-        owner_id: 44036562
-        repo_id: 205262760
-    'actions/github-script@v8.0.0':
+    'actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd':
         ref: 'v8.0.0'
         commit: 'sha1-ed597411d8f924073f98dfc5c65a23a2325f34cd'
         owner_id: 44036562
         repo_id: 205262760
-    'actions/setup-java@v5.7.0':
-        ref: 'v5.7.0'
-        commit: 'sha1-b6effb05e454b25005698d916606bdc6ffcbf961'
+    'actions/github-script@v9.0.0':
+        ref: 'v9.0.0'
+        commit: 'sha1-3a2844b7e9c422d3c10d287c895573f7108da1b3'
+        owner_id: 44036562
+        repo_id: 205262760
+    'actions/setup-java@v6.3.0':
+        ref: 'v6.3.0'
+        commit: 'sha1-d1374f8ac74474200d16ef8ecee22c7ae7a51880'
         owner_id: 44036562
         repo_id: 196057608
     'actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405':
@@ -74,41 +59,28 @@ dependencies:
         commit: 'sha1-a309ff8b426b58ec0e2a45f0f869d46889d02405'
         owner_id: 44036562
         repo_id: 192625525
-    'actions/setup-python@v6.1.0':
-        ref: 'v6.1.0'
-        commit: 'sha1-83679a892e2d95755f2dac6acb0bfd1e9ac5d548'
+    'actions/setup-python@v7.1.0':
+        ref: 'v7.1.0'
+        commit: 'sha1-6d4fd22b20465ccc0f7354476588e8df7c9ca0e0'
         owner_id: 44036562
         repo_id: 192625525
-    'actions/setup-python@v6.3.0':
-        ref: 'v6.3.0'
-        commit: 'sha1-ece7cb06caefa5fff74198d8649806c4678c61a1'
-        owner_id: 44036562
-        repo_id: 192625525
-    'actions/upload-artifact@v5.0.0':
-        ref: 'v5.0.0'
-        commit: 'sha1-330a01c490aca151604b8cf639adc76d48f6c5d4'
+    'actions/upload-artifact@v7.0.2':
+        ref: 'v7.0.2'
+        commit: 'sha1-cf430e030ddbb5b0abf93d22962f4752f3646cd9'
         owner_id: 44036562
         repo_id: 192625955
-    'astral-sh/setup-uv@v6.8.0':
-        ref: 'v6.8.0'
-        commit: 'sha1-d0cc045d04ccac9d8b7881df0226f9e82c39688e'
+    'astral-sh/setup-uv@v10.4.2':
+        ref: 'v10.4.2'
+        commit: 'sha1-36300bab3f61b84e19f32b6bd26b7897f3c7e951'
         owner_id: 115962839
         repo_id: 846733598
-    'astral-sh/setup-uv@v7.1.4':
-        ref: 'v7.1.4'
-        commit: 'sha1-1e862dfacbd1d6d858c55d9b792c756523627244'
-        owner_id: 115962839
-        repo_id: 846733598
-    'astral-sh/setup-uv@v8.1.0':
-        ref: 'v8.1.0'
-        commit: 'sha1-08807647e7069bb48b6ef5acd8ec9567f424441b'
-        owner_id: 115962839
-        repo_id: 846733598
-    'codecov/codecov-action@v4.6.0':
-        ref: 'v4.6.0'
-        commit: 'sha1-b9fd7d16f6d7d1b5d2bec1a2887e65ceed900238'
+    'codecov/codecov-action@v7.1.1':
+        ref: 'v7.1.1'
+        commit: 'sha1-303a32d7a59b442fa8d48b6a1cc6825c09c847a5'
         owner_id: 8226205
         repo_id: 200299178
+        uses:
+            - 'actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd'
     'github/gh-actions-lock@verify/v0.5.1':
         ref: 'verify/v0.5.1'
         commit: 'sha1-5fa07d19c267d19e29f4341f10fdf7f516375038'
@@ -124,9 +96,9 @@ dependencies:
         commit: 'sha1-aa5489c8933f4cc7a4f7d45035b3b1440c9c10db'
         owner_id: 71461757
         repo_id: 219865964
-    'pulumi/actions@v6.6.1':
-        ref: 'v6.6.1'
-        commit: 'sha1-8582a9e8cc630786854029b4e09281acd6794b58'
+    'pulumi/actions@v7.2.0':
+        ref: 'v7.2.0'
+        commit: 'sha1-0ce33695f880624d4f27bd6db25e680c7df4d551'
         owner_id: 21992475
         repo_id: 153361173
     'pypa/gh-action-pypi-publish@v1.14.3':
