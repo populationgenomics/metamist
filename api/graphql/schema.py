@@ -1721,6 +1721,43 @@ class Query:  # entry point to graphql.
             return GraphQLAnalysisRunner.from_internal(analysis_runners[0])
 
     @strawberry.field
+    async def analysis_runner_logs(
+        self,
+        info: Info[GraphQLContext, Query],
+        project: GraphQLFilter[str] | None = None,
+        ar_guid: GraphQLFilter[str] | None = None,
+        config_path: GraphQLFilter[str] | None = None,
+        meta: GraphQLMetaFilter | None = None,
+    ) -> list[GraphQLAnalysisRunner]:
+        """Fetch Analysis runner logs given the filter criteria."""
+
+        project_names = project.all_values() if project else []
+        if not project_names and not (ar_guid and ar_guid.all_values()):
+            raise ValueError('Must provide project or ar_guid')
+        async with info.context.get_connection() as connection:
+            project_filter: GenericFilter[ProjectId] | None = None
+            if project and project_names:
+                projects = connection.get_and_check_access_to_projects_for_names(
+                    project_names=project_names, allowed_roles=ReadAccessRoles
+                )
+                project_name_map: dict[str, int] = {
+                    p.name: p.id for p in projects if p.name and p.id
+                }
+                project_filter = project.to_internal_filter_mapped(
+                    lambda pname: project_name_map[pname]
+                )
+            # access to the projects of the returned logs is checked in the layer
+            alayer = AnalysisRunnerLayer(connection)
+            filter_ = AnalysisRunnerFilter(
+                project=project_filter,
+                ar_guid=ar_guid.to_internal_filter() if ar_guid else None,
+                config_path=config_path.to_internal_filter() if config_path else None,
+                meta=graphql_meta_filter_to_internal_filter(meta),
+            )
+            analysis_runners = await alayer.query(filter_)
+            return [GraphQLAnalysisRunner.from_internal(ar) for ar in analysis_runners]
+
+    @strawberry.field
     async def analyses(
         self,
         info: Info[GraphQLContext, Query],
