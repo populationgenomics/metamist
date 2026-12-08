@@ -490,7 +490,7 @@ class SequencingGroupTable(DbBase):
 
         _query = t"""
         UPDATE sequencing_group
-        SET archived = true, audit_log_id = {audit_log_id}
+        SET archived = true, status = 'archived', audit_log_id = {audit_log_id}
         WHERE id = ANY({sequencing_group_ids});
         """
         # do this so we can reuse the sequencing_group_ids

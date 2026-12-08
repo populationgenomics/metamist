@@ -432,6 +432,9 @@ class SampleTable(DbBase):
             t"meta = json_merge_patch(COALESCE(meta, '{{}}'::jsonb), {meta_value})"
         ) if meta else None
         fields.append(t'active = {active}') if active is not None else None
+        if active is not None:
+            status_value = 'active' if active else 'archived'
+            fields.append(t'status = {status_value}')
         fields.append(
             t'sample_parent_id = {sample_parent_id}'
         ) if sample_parent_id is not None else None
