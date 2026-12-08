@@ -1,4 +1,4 @@
-FROM postgres:18
+FROM postgres:19
 
 # Copy dbmate binary from official image
 COPY --from=ghcr.io/amacneil/dbmate:2 /usr/local/bin/dbmate /usr/local/bin/dbmate
