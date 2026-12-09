@@ -13,8 +13,9 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from google.auth.exceptions import MalformedError
 from google.auth.transport import requests
 from google.oauth2 import id_token
-from requests.adapters import HTTPAdapter, Retry
+from requests.adapters import HTTPAdapter
 from requests.sessions import Session
+from urllib3.util.retry import Retry
 
 from api.settings import get_default_user
 from db.python.connect import Connection, SMConnections
