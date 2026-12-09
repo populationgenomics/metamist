@@ -26,6 +26,15 @@ dependencies = [
     "pyarrow~=23.0",
     "slack-sdk~=3.49",
     "strawberry-graphql[fastapi]~=0.291.0",
+    # graphql-core 3.2.11 produces an introspection result that clients using
+    # graphql-core <=3.2.10 can't read
+    #
+    # The graphql-core upgrade was to avoid CVEs: CVE-2026-75507 / CVE-2026-75508,
+    # but these are low risk for us so ok to roll back for now.
+    #
+    # @TODO update the client so it doesn't need the introspection query by default
+    # to reduce coupling between server and client graphql versions
+    "graphql-core<3.2.11",
     "psycopg[binary]~=3.3",
     "psycopg-pool~=3.3",
     "pytest~=9.2",
