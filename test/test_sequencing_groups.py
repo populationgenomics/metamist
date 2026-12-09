@@ -536,10 +536,10 @@ class TestSequencingGroup:
         historical_date = date(2025, 12, 1)
         historical_query = t"""
             INSERT INTO sequencing_group_history
-                (id, sample_id, type, technology, archived, sys_period)
+                (id, sample_id, type, technology, archived, status, sys_period)
             VALUES
                 (
-                    {sg_id}, {test_sample}, 'genome', 'short-read', false,
+                    {sg_id}, {test_sample}, 'genome', 'short-read', false, 'active',
                     tstzrange({historical_date.isoformat()}, {current_date.isoformat()})
                 )
         """
@@ -803,9 +803,9 @@ class TestSequencingGroup:
 
         test_data_query = sql.SQL("""
             INSERT INTO sequencing_group_history
-                (id, sample_id, type, technology, archived, sys_period)
+                (id, sample_id, type, technology, archived, status, sys_period)
             VALUES
-                (%(id)s, %(sample_id)s, %(type)s, %(technology)s, false, tstzrange(%(sg_date)s, {today}))""").format(
+                (%(id)s, %(sample_id)s, %(type)s, %(technology)s, false, 'active', tstzrange(%(sg_date)s, {today}))""").format(
             today=today.isoformat()
         )
 
@@ -890,9 +890,9 @@ class TestSequencingGroup:
 
         test_data_query = sql.SQL("""
             INSERT INTO sequencing_group_history
-                (id, sample_id, type, technology, archived, sys_period)
+                (id, sample_id, type, technology, archived, status, sys_period)
             VALUES
-                (%(id)s, %(sample_id)s, %(type)s, %(technology)s, false, tstzrange(%(sg_date)s, {today}))""").format(
+                (%(id)s, %(sample_id)s, %(type)s, %(technology)s, false, 'active', tstzrange(%(sg_date)s, {today}))""").format(
             today=today.isoformat()
         )
 

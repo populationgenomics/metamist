@@ -27,11 +27,18 @@ ALTER TABLE assay ADD COLUMN status assay_status NOT NULL DEFAULT 'active';
 
 SET search_path TO history, main;
 
-ALTER TABLE participant_history ADD COLUMN status participant_status;
+ALTER TABLE participant_history ADD COLUMN status participant_status NOT NULL DEFAULT 'active';
+
 ALTER TABLE sample_history ADD COLUMN status sample_status;
+UPDATE sample_history SET status = CASE WHEN active THEN 'active' ELSE 'archived' END::sample_status;
+ALTER TABLE sample_history ALTER COLUMN status SET NOT NULL;
+
 ALTER TABLE sequencing_group_history ADD COLUMN status sequencing_group_status;
-ALTER TABLE family_history ADD COLUMN status family_status;
-ALTER TABLE assay_history ADD COLUMN status assay_status;
+UPDATE sequencing_group_history SET status = CASE WHEN archived THEN 'archived' ELSE 'active' END::sequencing_group_status;
+ALTER TABLE sequencing_group_history ALTER COLUMN status SET NOT NULL;
+
+ALTER TABLE family_history ADD COLUMN status family_status NOT NULL DEFAULT 'active';
+ALTER TABLE assay_history ADD COLUMN status assay_status NOT NULL DEFAULT 'active';
 
 
 -- migrate:down
