@@ -1,3 +1,5 @@
+from typing import Any
+
 from models.base import SMBase
 from models.enums.cohort import CohortStatus, CohortUpdateStatus
 from models.models.project import ProjectId
@@ -18,6 +20,7 @@ class CohortInternal(SMBase):
     description: str
     template_id: int | None
     status: CohortStatus
+    meta: dict[str, Any] = {}
 
 
 class CohortUpdateBody(SMBase):
@@ -26,6 +29,7 @@ class CohortUpdateBody(SMBase):
     name: str | None = None
     description: str | None = None
     status: CohortUpdateStatus | None = None
+    meta: dict[str, Any] | None = None
 
 
 class CohortCriteriaInternal(SMBase):
@@ -78,6 +82,7 @@ class CohortBody(SMBase):
     name: str
     description: str
     template_id: str | None = None
+    meta: dict[str, Any] | None = None
 
 
 class CohortCriteria(SMBase):

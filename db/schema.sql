@@ -288,7 +288,8 @@ CREATE TABLE history.cohort_history (
     author text,
     "timestamp" timestamp with time zone CONSTRAINT cohort_timestamp_not_null NOT NULL,
     audit_log_id integer,
-    sys_period tstzrange CONSTRAINT cohort_sys_period_not_null NOT NULL
+    sys_period tstzrange CONSTRAINT cohort_sys_period_not_null NOT NULL,
+    meta jsonb CONSTRAINT cohort_meta_not_null NOT NULL
 );
 
 
@@ -865,7 +866,8 @@ CREATE TABLE main.cohort (
     author text,
     "timestamp" timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     audit_log_id integer,
-    sys_period tstzrange NOT NULL
+    sys_period tstzrange NOT NULL,
+    meta jsonb DEFAULT '{}'::jsonb NOT NULL
 );
 
 
@@ -3351,5 +3353,5 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20260120061616'),
     ('20260120061617'),
     ('20260129010059'),
-    ('20260212055045'),
-    ('20260804021835');
+    ('20260804021835'),
+    ('20261209005750');
