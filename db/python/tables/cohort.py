@@ -1,11 +1,17 @@
 import dataclasses
 import datetime
+from typing import Any
 
 from psycopg import sql
 from psycopg.rows import class_row, scalar_row
 from psycopg.types.json import Jsonb
 
-from db.python.filters import GenericFilter, GenericFilterModel, is_literally_TRUE
+from db.python.filters import (
+    GenericFilter,
+    GenericFilterModel,
+    GenericMetaFilter,
+    is_literally_TRUE,
+)
 from db.python.tables.base import DbBase
 from db.python.utils import NotFoundError
 from models.base import parse_sql_bool
@@ -32,6 +38,7 @@ class CohortFilter(GenericFilterModel):
     timestamp: GenericFilter[datetime.datetime] | None = None
     project: GenericFilter[ProjectId] | None = None
     status: GenericFilter[CohortStatus] | None = None
+    meta: GenericMetaFilter | None = None
 
 
 @dataclasses.dataclass(kw_only=True)
@@ -67,6 +74,7 @@ class CohortTable(DbBase):
                 'template_id': 'c.template_id',
                 'author': 'c.author',
                 'project': 'c.project',
+                'meta': 'c.meta',
             }
         )
         if is_literally_TRUE(where_params) and filter_status is None:
@@ -78,7 +86,7 @@ class CohortTable(DbBase):
 
         _query = t"""
         SELECT
-        id, name, template_id, description, author, project, status,
+        id, name, template_id, description, author, project, status, meta,
         exists (
             select 1
             from cohort_sequencing_group csg
@@ -185,16 +193,18 @@ class CohortTable(DbBase):
         sequencing_group_ids: list[int],
         description: str,
         template_id: int,
+        meta: dict[str, Any] | None = None,
     ) -> NewCohortInternal:
         """
         Create a new cohort
         """
         audit_log_id = await self.audit_log_id()
+        meta_param = Jsonb(meta or {})
 
         _query = t"""
-        INSERT INTO cohort (name, template_id, author, description, project, timestamp, status, audit_log_id)
+        INSERT INTO cohort (name, template_id, author, description, project, timestamp, status, meta, audit_log_id)
         VALUES ({cohort_name}, {template_id}, {self.author}, {description}, {project}, {datetime.datetime.now()},
-        {CohortStatus.active.value}, {audit_log_id})
+        {CohortStatus.active.value}, {meta_param}, {audit_log_id})
         RETURNING id
         """
 
@@ -245,6 +255,7 @@ class CohortTable(DbBase):
         name: str | None,
         description: str | None,
         status: CohortUpdateStatus | None,
+        meta: dict[str, Any] | None = None,
     ):
         """
         Update the cohort given its ID
@@ -258,6 +269,9 @@ class CohortTable(DbBase):
             update_columns.append(t'description={description}')
         if status is not None:
             update_columns.append(t'status={status.value}')
+        if meta is not None:
+            meta_param = Jsonb(meta)
+            update_columns.append(t'meta=json_merge_patch(meta, {meta_param})')
 
         if not update_columns:
             raise ValueError(f'No field to update')

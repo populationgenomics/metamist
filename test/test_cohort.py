@@ -20,6 +20,7 @@ from models.models.cohort import (
     CohortCriteriaInternal,
     CohortTemplate,
     CohortTemplateInternal,
+    CohortUpdateBody,
     NewCohort,
     NewCohortInternal,
 )
@@ -630,6 +631,138 @@ class TestCohortData:
         assert self.sA.sequencing_groups[0].id in result
         assert self.sB.sequencing_groups[0].id in result
 
+    @pytest.mark.asyncio
+    async def test_create_cohort_meta(self):
+        """Meta is stored when creating from criteria, and defaults to {}"""
+        with_meta = await self.cohortl.create_cohort_from_criteria(
+            project_to_write=self.project_id,
+            description='Cohort with meta',
+            cohort_name='Meta cohort',
+            dry_run=False,
+            cohort_criteria=CohortCriteriaInternal(projects=[self.project_id]),
+            meta={'purpose': 'testing', 'nested': {'a': 1}},
+        )
+        without_meta = await self.cohortl.create_cohort_from_criteria(
+            project_to_write=self.project_id,
+            description='Cohort without meta',
+            cohort_name='No meta cohort',
+            dry_run=False,
+            cohort_criteria=CohortCriteriaInternal(projects=[self.project_id]),
+        )
+        assert with_meta.cohort_id and without_meta.cohort_id
+
+        (c1,) = await self.cohortl.query(
+            CohortFilter(id=GenericFilter(eq=with_meta.cohort_id))
+        )
+        assert c1.meta == {'purpose': 'testing', 'nested': {'a': 1}}
+
+        (c2,) = await self.cohortl.query(
+            CohortFilter(id=GenericFilter(eq=without_meta.cohort_id))
+        )
+        assert c2.meta == {}
+
+    @pytest.mark.asyncio
+    async def test_create_cohort_from_template_with_meta(self):
+        """Meta can be set when creating a cohort from an existing template"""
+        tid = await self.cohortl.create_cohort_template(
+            project=self.project_id,
+            cohort_template=CohortTemplateInternal(
+                id=None,
+                name='Meta template',
+                description='Template for meta test',
+                criteria=CohortCriteriaInternal(projects=[self.project_id]),
+                project=self.project_id,
+            ),
+        )
+
+        created = await self.cohortl.create_cohort_from_criteria(
+            project_to_write=self.project_id,
+            description='Cohort from template with meta',
+            cohort_name='Template meta cohort',
+            dry_run=False,
+            template_id=tid,
+            meta={'release': 'v1'},
+        )
+        assert created.cohort_id
+
+        (cohort,) = await self.cohortl.query(
+            CohortFilter(id=GenericFilter(eq=created.cohort_id))
+        )
+        assert cohort.template_id == tid
+        assert cohort.meta == {'release': 'v1'}
+
+    @pytest.mark.project_roles(['writer'])
+    @pytest.mark.asyncio
+    async def test_update_cohort_meta_merges(self):
+        """Updating meta merges into existing meta, null values remove keys"""
+        created = await self.cohortl.create_cohort_from_criteria(
+            project_to_write=self.project_id,
+            description='Cohort for meta update',
+            cohort_name='Meta update cohort',
+            dry_run=False,
+            cohort_criteria=CohortCriteriaInternal(projects=[self.project_id]),
+            meta={'keep': 1, 'remove': 2, 'nested': {'x': 1, 'y': 2}},
+        )
+        assert created.cohort_id
+
+        await self.cohortl.update_cohort(
+            CohortUpdateBody(
+                meta={'remove': None, 'added': 3, 'nested': {'y': None, 'z': 3}}
+            ),
+            created.cohort_id,
+        )
+
+        (cohort,) = await self.cohortl.query(
+            CohortFilter(id=GenericFilter(eq=created.cohort_id))
+        )
+        assert cohort.meta == {'keep': 1, 'added': 3, 'nested': {'x': 1, 'z': 3}}
+
+    @pytest.mark.project_roles(['writer'])
+    @pytest.mark.asyncio
+    async def test_update_cohort_meta_when_not_set(self):
+        """Updating meta on a cohort created without meta works"""
+        created = await self.cohortl.create_cohort_from_criteria(
+            project_to_write=self.project_id,
+            description='Cohort without meta',
+            cohort_name='Unset meta cohort',
+            dry_run=False,
+            cohort_criteria=CohortCriteriaInternal(projects=[self.project_id]),
+        )
+        assert created.cohort_id
+
+        await self.cohortl.update_cohort(
+            CohortUpdateBody(meta={'a': 'b'}), created.cohort_id
+        )
+
+        (cohort,) = await self.cohortl.query(
+            CohortFilter(id=GenericFilter(eq=created.cohort_id))
+        )
+        assert cohort.meta == {'a': 'b'}
+
+    @pytest.mark.asyncio
+    async def test_query_cohort_by_meta(self):
+        """Cohorts can be filtered on meta values"""
+        for name, batch in [('Batch 1 cohort', 'b1'), ('Batch 2 cohort', 'b2')]:
+            await self.cohortl.create_cohort_from_criteria(
+                project_to_write=self.project_id,
+                description=name,
+                cohort_name=name,
+                dry_run=False,
+                cohort_criteria=CohortCriteriaInternal(projects=[self.project_id]),
+                meta={'batch': batch},
+            )
+
+        result = await self.cohortl.query(
+            CohortFilter(meta={'batch': GenericFilter(eq='b2')})
+        )
+        assert [c.name for c in result] == ['Batch 2 cohort']
+
+        # make sure that a filter that shouldn't match doesn't
+        result2 = await self.cohortl.query(
+            CohortFilter(meta={'batch': GenericFilter(eq='b3')})
+        )
+        assert len(result2) == 0
+
 
 class TestCohortGraphql:
     """Test custom cohort endpoints that need some sequencing groups already set up"""
@@ -729,3 +862,74 @@ class TestCohortGraphql:
         excl_archived_cohort = query_result_excl_archived['data']['cohorts'][0]
         assert len(excl_archived_cohort['sequencingGroups']) == 1
         assert not excl_archived_cohort['sequencingGroups'][0]['archived']
+
+    @pytest.mark.project_roles(['writer'])
+    @pytest.mark.asyncio
+    async def test_cohort_meta_graphql(
+        self, graphql_query: GraphQLQueryFunction, connection_with_project: Connection
+    ):
+        """Create, query, filter and update cohort meta via GraphQL"""
+        assert connection_with_project.project is not None
+        project_name = connection_with_project.project.name
+        await self.samplel.upsert_sample(get_sample_model('M'))
+
+        create_mutation = """
+            mutation Create($project: String!, $spec: CohortBodyInput!, $criteria: CohortCriteriaInput!) {
+                cohort {
+                    createCohortFromCriteria(project: $project, cohortSpec: $spec, cohortCriteria: $criteria) {
+                        createdCohort { id name meta }
+                    }
+                }
+            }
+        """
+        created_ids = []
+        for name, batch in [('GQL meta 1', 'b1'), ('GQL meta 2', 'b2')]:
+            result = await graphql_query(
+                create_mutation,
+                {
+                    'project': project_name,
+                    'spec': {
+                        'name': name,
+                        'description': name,
+                        'meta': {'batch': batch, 'keep': True},
+                    },
+                    'criteria': {'projects': [project_name]},
+                },
+            )
+            created = result['data']['cohort']['createCohortFromCriteria'][
+                'createdCohort'
+            ]
+            assert created['meta'] == {'batch': batch, 'keep': True}
+            created_ids.append(created['id'])
+
+        # filter on meta, at top level and via project
+        filtered = await graphql_query(
+            """
+            query Filter($project: String!, $meta: JSON) {
+                cohorts(meta: $meta) { id meta }
+                project(name: $project) { cohorts(meta: $meta) { id } }
+            }
+            """,
+            {'project': project_name, 'meta': {'batch': {'eq': 'b2'}}},
+        )
+        assert [c['id'] for c in filtered['data']['cohorts']] == [created_ids[1]]
+        assert [c['id'] for c in filtered['data']['project']['cohorts']] == [
+            created_ids[1]
+        ]
+
+        # update merges into existing meta
+        updated = await graphql_query(
+            """
+            mutation Update($id: String!, $cohort: CohortUpdateBodyInput!) {
+                cohort { updateCohort(id: $id, cohort: $cohort) { id meta } }
+            }
+            """,
+            {
+                'id': created_ids[1],
+                'cohort': {'meta': {'batch': None, 'extra': 'x'}},
+            },
+        )
+        assert updated['data']['cohort']['updateCohort']['meta'] == {
+            'keep': True,
+            'extra': 'x',
+        }

@@ -120,6 +120,7 @@ class GraphQLCohort:
     description: str
     author: str
     status: CohortStatus
+    meta: strawberry.scalars.JSON
 
     project_id: strawberry.Private[int]
 
@@ -132,6 +133,7 @@ class GraphQLCohort:
             author=internal.author,
             project_id=internal.project,
             status=internal.status,
+            meta=cast(strawberry.scalars.JSON, internal.meta),
         )
 
     @strawberry.field()
@@ -644,6 +646,7 @@ class GraphQLProject:
         template_id: GraphQLFilter[str] | None = None,
         timestamp: GraphQLFilter[datetime.datetime] | None = None,
         status: GraphQLFilter[CohortStatus] | None = None,
+        meta: GraphQLMetaFilter | None = None,
     ) -> list[GraphQLCohort]:
         async with info.context.get_connection() as connection:
             c_filter = CohortFilter(
@@ -662,6 +665,7 @@ class GraphQLProject:
                 timestamp=timestamp.to_internal_filter() if timestamp else None,
                 project=GenericFilter(eq=root.id),
                 status=status.to_internal_filter() if status else None,
+                meta=graphql_meta_filter_to_internal_filter(meta),
             )
 
             cohorts = await CohortLayer(connection).query(c_filter)
@@ -1484,6 +1488,7 @@ class Query:  # entry point to graphql.
         author: GraphQLFilter[str] | None = None,
         template_id: GraphQLFilter[str] | None = None,
         status: GraphQLFilter[CohortStatus] | None = None,
+        meta: GraphQLMetaFilter | None = None,
     ) -> list[GraphQLCohort]:
         async with info.context.get_connection() as connection:
             cohort_layer = CohortLayer(connection)
@@ -1515,6 +1520,7 @@ class Query:  # entry point to graphql.
                     else None
                 ),
                 status=status.to_internal_filter() if status else None,
+                meta=graphql_meta_filter_to_internal_filter(meta),
             )
 
             cohorts = await cohort_layer.query(filter_)
