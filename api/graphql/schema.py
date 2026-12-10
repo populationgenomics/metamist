@@ -34,8 +34,8 @@ from db.python.layers import (
     FamilyLayer,
     SampleLayer,
     SequencingGroupLayer,
+    ParticipantLayer,
 )
-from db.python.layers.participant import ParticipantLayer
 from db.python.tables.analysis import AnalysisFilter
 from db.python.tables.analysis_runner import AnalysisRunnerFilter
 from db.python.tables.assay import AssayFilter
@@ -455,13 +455,18 @@ class GraphQLProject:
         empty_participant_value: str | None = None,
     ) -> list[strawberry.scalars.JSON]:
         async with info.context.get_connection() as connection:
+            projects = connection.get_and_check_access_to_projects_for_ids(
+                project_ids=[root.id],
+                allowed_roles=ReadAccessRoles,
+            )
+            project_ids = [project.id for project in projects]
             family_layer = FamilyLayer(connection)
 
             if not root.id:
                 raise ValueError('Project must have an id')
 
             pedigree_dicts = await family_layer.get_pedigree(
-                project=root.id,
+                project=project_ids[0],
                 family_ids=internal_family_ids,
                 replace_with_participant_external_ids=replace_with_participant_external_ids,
                 replace_with_family_external_ids=replace_with_family_external_ids,
@@ -495,7 +500,7 @@ class GraphQLProject:
                     participant_id=participant_id.to_internal_filter()
                     if participant_id
                     else None,
-                    sample_id=sample_id.to_internal_filter()
+                    sample_id=sample_id.to_internal_filter_mapped(sample_id_transform_to_raw)
                     if sample_id
                     else None,
                     meta=graphql_meta_filter_to_internal_filter(meta),
@@ -702,14 +707,19 @@ class GraphQLProject:
         external_participant_ids: list[str] | None = None,
         replace_with_participant_external_ids: bool = True,
     ) -> strawberry.scalars.JSON:
+        if not root.id:
+            raise ValueError('Project must have an id')
+
         async with info.context.get_connection() as connection:
+            projects = connection.get_and_check_access_to_projects_for_ids(
+                project_ids=[root.id],
+                allowed_roles=ReadAccessRoles,
+            )
+            project_ids = [project.id for project in projects]
             participant_layer = ParticipantLayer(connection)
 
-            if not root.id:
-                raise ValueError('Project must have an id')
-
             resp = await participant_layer.get_seqr_individual_template(
-                project=root.id,
+                project=project_ids[0],
                 external_participant_ids=external_participant_ids,
                 replace_with_participant_external_ids=replace_with_participant_external_ids,
             )
