@@ -95,6 +95,7 @@ class TestAnalysisSelection(unittest.TestCase):
     def test_cohort_analysis_is_skipped(self):
         """Analyses covering several SGs, e.g. index pages, are skipped"""
         reason = dsg.analysis_skip_reason(make_analysis('web', n_sgs=175))
+        assert reason is not None
         self.assertIn('175 sequencing groups', reason)
 
     def test_sv_only_gather_sample_evidence_is_copied(self):
@@ -102,7 +103,9 @@ class TestAnalysisSelection(unittest.TestCase):
         evidence = make_analysis('sv', stage='GatherSampleEvidence')
         annotate = make_analysis('sv', stage='AnnotateVcf')
         self.assertIsNone(dsg.analysis_skip_reason(evidence))
-        self.assertIn('AnnotateVcf', dsg.analysis_skip_reason(annotate))
+        reason = dsg.analysis_skip_reason(annotate)
+        assert reason is not None
+        self.assertIn('AnnotateVcf', reason)
 
     def test_analysis_without_path_is_skipped(self):
         """Analyses with no primary output path are skipped"""
