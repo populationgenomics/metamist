@@ -19,10 +19,6 @@ from models.models.analysis_runner import AnalysisRunnerInternal
 from models.models.project import ProjectId
 
 
-# MariaDB error code for a unique / primary key violation
-DUPLICATE_ENTRY_ERROR_CODE = 1062
-
-
 @dataclasses.dataclass
 class AnalysisRunnerFilter(GenericFilterModel):
     """Filter model for AR records"""
