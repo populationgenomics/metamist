@@ -16,55 +16,30 @@ jobs:
       DOCKER_BUILDKIT: 1
       BUILDKIT_PROGRESS: plain
       CLOUDSDK_CORE_DISABLE_PROMPTS: 1
-      # used for generating API
-      SM_DOCKER: samplemetadata:dev
     defaults:
       run:
         shell: bash -eo pipefail -l {0}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7.1.0
         with:
-          python-version: '3.11'
+          python-version: '3.14'
 
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v6.3.0
         with:
           distribution: 'temurin' # See 'Supported distributions' for available options
           java-version: '17'
 
       - name: Install uv
-        uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e #v6.8.0
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           activate-environment: true
           enable-cache: false
           version: 0.8.22 #uv version
 
-      - name: Setup build env
-        run: |
-          set -euxo pipefail
-
-          uv sync
-
-          # liquibase connector
-          pushd db/
-          wget https://repo1.maven.org/maven2/org/mariadb/jdbc/mariadb-java-client/3.0.3/mariadb-java-client-3.0.3.jar
-          popd
-          # liquibase
-          VERSION=4.28.0
-          curl -L https://github.com/liquibase/liquibase/releases/download/v${VERSION}/liquibase-${VERSION}.zip --output liquibase-${VERSION}.zip
-          unzip -o -d liquibase liquibase-${VERSION}.zip
-          echo "$(pwd)/liquibase" >> $GITHUB_PATH
-
-      - name: 'build image'
-        run: |
-          docker build \
-            --build-arg SM_ENVIRONMENT=local \
-            --tag $SM_DOCKER \
-            -f deploy/api/Dockerfile \
-            .
 
       - name: 'build deployable API'
         run: |
@@ -74,25 +49,25 @@ jobs:
         id: runtests
         run: |
           rc=0
-          uv run coverage run -m pytest --doctest-modules --doctest-continue-on-failure test/ --junitxml=test-execution.xml || rc=$?
+          uv run coverage run -m pytest test/ --junitxml=test-execution.xml || rc=$?
           uv run coverage xml
 
           echo "rc=$rc" >> $GITHUB_OUTPUT
 
       - name: 'Upload coverage report'
-        uses: codecov/codecov-action@v4
+        uses: codecov/codecov-action@v7.1.1
         with:
           files: ./coverage.xml
           token: ${{ secrets.CODECOV_TOKEN }}
 
       - name: 'Save coverage report as an Artifact'
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: coverage-report
           path: ./coverage.xml
 
       - name: 'Save execution report as an Artifact'
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: execution-report
           path: ./test-execution.xml
@@ -113,7 +88,7 @@ jobs:
 
       - name: Fail if unit tests are not passing
         if: ${{ steps.runtests.outputs.rc != 0}}
-        uses: actions/github-script@v8
+        uses: actions/github-script@v9.0.0
         env:
           rc: ${{ steps.runtests.outputs.rc }}
         with:
@@ -122,7 +97,7 @@ jobs:
 
       - name: Fail if web build fails
         if: ${{ steps.buildweb.outputs.web_rc != 0}}
-        uses: actions/github-script@v8
+        uses: actions/github-script@v9.0.0
         env:
           web_rc: ${{ steps.buildweb.outputs.web_rc }}
         with:

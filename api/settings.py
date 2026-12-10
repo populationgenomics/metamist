@@ -1,3 +1,4 @@
+import datetime
 import os
 from functools import lru_cache
 
@@ -5,6 +6,7 @@ from cpg_utils.cloud import read_secret
 
 
 TRUTH_SET = ('1', 'y', 't', 'true')
+FAR_FUTURE = datetime.datetime(datetime.MAXYEAR, 12, 31)
 
 LOG_DATABASE_QUERIES = (
     os.getenv('SM_LOG_DATABASE_QUERIES', 'false').lower() in TRUTH_SET
@@ -15,29 +17,14 @@ SKIP_DATABASE_CONNECTION = bool(os.getenv('SM_SKIP_DATABASE_CONNECTION'))
 PROFILE_REQUESTS = os.getenv('SM_PROFILE_REQUESTS', 'false').lower() in TRUTH_SET
 PROFILE_REQUESTS_OUTPUT = os.getenv('SM_PROFILE_REQUESTS_OUTPUT', 'text').lower()
 IGNORE_GCP_CREDENTIALS_ERROR = os.getenv('SM_IGNORE_GCP_CREDENTIALS_ERROR') in TRUTH_SET
-MEMBERS_CACHE_LOCATION = os.getenv('SM_MEMBERS_CACHE_LOCATION')
 METAMIST_GCP_PROJECT = os.getenv('METAMIST_GCP_PROJECT')
+DB_POOL_MIN_SIZE = int(os.getenv('SM_DB_POOL_MIN_SIZE', '1'))
+DB_POOL_MAX_SIZE = int(os.getenv('SM_DB_POOL_MAX_SIZE', '10'))
+SENTRY_DSN = os.getenv('SM_SENTRY_DSN')
 
-# Config params for the mirroring proxy:
-# The URL for the new server
-METAMIST_PROXY_TARGET_URL = os.getenv('METAMIST_PROXY_TARGET_URL')
-# The IAP audience to use for authenticating requests to the new server
-METAMIST_PROXY_TARGET_AUDIENCE = os.getenv('METAMIST_PROXY_TARGET_AUDIENCE')
-# The bucket to store diffs to
-METAMIST_PROXY_DIFF_BUCKET = os.getenv('METAMIST_PROXY_DIFF_BUCKET')  # bucket name
-# Which server's response is returned to the client: 'old' (default) or 'new'.
-METAMIST_PROXY_SERVE_FROM = os.getenv('METAMIST_PROXY_SERVE_FROM', 'old').lower()
-# Timeout (seconds) for the outbound request to the new server.
-METAMIST_PROXY_TIMEOUT = float(os.getenv('METAMIST_PROXY_TIMEOUT', '60'))
-# Max number of in-flight background mirror comparisons before new ones are dropped.
-# This is only used for in serve from old mode, while storing comparisons. Once we flip
-# to serve from new mode, all requests will be proxied to the new server regardless of
-# concurrency
-METAMIST_PROXY_MAX_CONCURRENCY = int(os.getenv('METAMIST_PROXY_MAX_CONCURRENCY', '50'))
-
-SEQR_URL = os.getenv('SM_SEQR_URL')
+SEQR_URL = os.getenv('SM_SEQR_URL', '')
 SEQR_AUDIENCE = os.getenv('SM_SEQR_AUDIENCE')
-SEQR_MAP_LOCATION = os.getenv('SM_SEQR_MAP_LOCATION')
+SEQR_MAP_LOCATION = os.getenv('SM_SEQR_MAP_LOCATION', '')
 
 # you can set one of the following for pluggin in slack notifications
 _SLACK_SECRET_PROJECT_ID = os.getenv('SM_SLACK_SECRET_PROJECT_ID')

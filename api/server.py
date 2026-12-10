@@ -4,6 +4,7 @@ import time
 import traceback
 from contextlib import asynccontextmanager
 
+import sentry_sdk
 from fastapi import APIRouter, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -12,10 +13,11 @@ from pydantic import ValidationError
 from starlette.responses import FileResponse, RedirectResponse, Response
 
 from api import routes
-from api.graphql.schema import MetamistGraphQLRouter  # type: ignore
+from api.graphql.schema import MetamistGraphQLRouter
 from api.settings import (
     PROFILE_REQUESTS,
     PROFILE_REQUESTS_OUTPUT,
+    SENTRY_DSN,
     SKIP_DATABASE_CONNECTION,
     SM_ENVIRONMENT,
 )
@@ -27,7 +29,7 @@ from db.python.utils import get_logger
 
 
 # This tag is automatically updated by bump-my-version
-_VERSION = '7.14.3'
+_VERSION = '8.1.0'
 
 
 logger = get_logger()
@@ -44,17 +46,27 @@ async def app_lifespan(_: FastAPI):
     code before and after the app is started. This is used by the
     `run` command.
     """
+    postgres_pool = SMConnections.get_postgres_pool()
+
     try:
         if not SKIP_DATABASE_CONNECTION:
-            await SMConnections.connect()
-        # Open the mirror httpx client to limit overhead on mirror requests
-        await mirror.open()
+            await postgres_pool.open()
         yield
     finally:
         await mirror.close()
         if not SKIP_DATABASE_CONNECTION:
-            await SMConnections.disconnect()
+            await postgres_pool.close()
 
+
+if SENTRY_DSN:
+    sentry_sdk.init(
+        dsn=SENTRY_DSN,
+        environment=SM_ENVIRONMENT,
+        release=_VERSION,
+        traces_sample_rate=1.0,
+        profile_session_sample_rate=1.0,
+        profile_lifecycle='trace',
+    )
 
 app = FastAPI(lifespan=app_lifespan)
 
@@ -301,7 +313,7 @@ if static_dir_exists:
     # only allow static files if the static files are available
     app.mount('/', SPAStaticFiles(directory=STATIC_DIR, html=True), name='static')
 
-app.openapi = get_openapi_schema_func(app, _VERSION)  # type: ignore[assignment]
+app.openapi = get_openapi_schema_func(app, _VERSION)
 
 
 if __name__ == '__main__':

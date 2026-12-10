@@ -3,6 +3,8 @@ from collections import defaultdict
 from enum import Enum
 from typing import Any
 
+from psycopg.pq import TransactionStatus
+
 from db.python.connect import Connection
 from db.python.filters import GenericFilter
 from db.python.layers.base import BaseLayer
@@ -357,7 +359,8 @@ class ParticipantLayer(BaseLayer):
             # if there are no participants to add, skip the next step
             return '0 participants updated'
 
-        async with self.connection.connection.transaction():
+        conn = self.connection.pg_connection
+        async with conn.transaction():
             sample_ids_to_update = {
                 external_sample_map_with_no_pid[external_id]: pid
                 for external_id, pid in unlinked_participants.items()
@@ -407,7 +410,8 @@ class ParticipantLayer(BaseLayer):
         # currently only does the seqr metadata template
 
         # filter to non-comment rows
-        async with self.connection.connection.transaction():
+        conn = self.connection.pg_connection
+        async with conn.transaction():
             ppttable = ParticipantPhenotypeTable(self.connection)
 
             self._validate_individual_metadata_headers(headers)
@@ -596,7 +600,7 @@ class ParticipantLayer(BaseLayer):
         return id_map
 
     async def get_external_participant_id_to_internal_sequencing_group_id_map(
-        self, project: int, sequencing_type: str = None
+        self, project: int, sequencing_type: str | None = None
     ) -> list[tuple[str, int]]:
         """
         Get a map of {external_participant_id} -> {internal_sequencing_group_id}
@@ -618,13 +622,12 @@ class ParticipantLayer(BaseLayer):
     async def upsert_participant(
         self,
         participant: ParticipantUpsertInternal,
-        project: ProjectId = None,
-        open_transaction=True,
+        project: ProjectId | None = None,
     ) -> ParticipantUpsertInternal:
         """Create a single participant"""
-        with_function = (
-            self.connection.connection.transaction if open_transaction else NoOpAenter
-        )
+        conn = self.connection.pg_connection
+        in_transaction = conn.info.transaction_status == TransactionStatus.INTRANS
+        with_function = conn.transaction if not in_transaction else NoOpAenter
 
         async with with_function():
             if participant.id:
@@ -645,8 +648,9 @@ class ParticipantLayer(BaseLayer):
                 )
 
             else:
+                assert participant.external_ids is not None
                 participant.id = await self.pttable.create_participant(
-                    external_ids=participant.external_ids,
+                    external_ids=participant.external_ids,  # type: ignore
                     reported_sex=participant.reported_sex,
                     reported_gender=participant.reported_gender,
                     karyotype=participant.karyotype,
@@ -662,7 +666,6 @@ class ParticipantLayer(BaseLayer):
                 await slayer.upsert_samples(
                     participant.samples,
                     project=project,
-                    open_transaction=False,
                 )
 
             if participant.phenotypes:
@@ -675,17 +678,13 @@ class ParticipantLayer(BaseLayer):
     async def upsert_participants(
         self,
         participants: list[ParticipantUpsertInternal],
-        open_transaction=True,
+        project: ProjectId | None = None,
     ):
         """Batch upsert a list of participants with sequences"""
-        with_function = (
-            self.connection.connection.transaction if open_transaction else NoOpAenter
-        )
-
-        async with with_function():
+        async with self.connection.transaction():
             # Create or update participants
             for p in participants:
-                await self.upsert_participant(p, open_transaction=False)
+                await self.upsert_participant(p, project=project)
 
         # Format and return response
         return participants
@@ -786,14 +785,14 @@ class ParticipantLayer(BaseLayer):
                 fid, fid
             )
             ld = {k.lower(): v for k, v in d.items()}
-            rows.append({lheader_to_json[h]: ld.get(h) for h in lheaders if ld.get(h)})
+            rows.append({lheader_to_json[h]: ld[h] for h in lheaders if ld.get(h)})
 
         # these two columns must ALWAYS be present
         set_headers = {'individual_id', 'family_id'}
         for row in rows:
             set_headers.update(set(row.keys()))
 
-        rows = [{h: r.get(h) for h in set_headers if h in r} for r in rows]
+        rows = [{h: r[h] for h in set_headers if h in r} for r in rows]
         headers = []  # get ordered headers if we have data for it
         for h in SeqrMetadataKeys.get_ordered_headers():
             header = lheader_to_json.get(h.value.lower())
@@ -842,9 +841,9 @@ class ParticipantLayer(BaseLayer):
         self,
         family_id: int,
         participant_id: int,
-        paternal_id: int,
-        maternal_id: int,
-        affected: int,
+        paternal_id: int | None,
+        maternal_id: int | None,
+        affected: int | None,
     ):
         """Adds a participant to a family"""
         fptable = FamilyParticipantTable(self.connection)
@@ -927,7 +926,7 @@ class ParticipantLayer(BaseLayer):
         parsers = {k.value: v for k, v in SeqrMetadataKeys.get_key_parsers().items()}
 
         hpo_col_indices = [
-            lheaders_to_idx_map.get(h.lower())
+            lheaders_to_idx_map[h.lower()]
             for h in SeqrMetadataKeys.get_hpo_keys()
             if h.lower() in lheaders_to_idx_map
         ]
@@ -995,7 +994,7 @@ class ParticipantLayer(BaseLayer):
         fp_row = await self.get_family_participant_data(
             family_id=old_family_id, participant_id=participant_id
         )
-        async with self.connection.connection.transaction():
+        async with self.connection.pg_connection.transaction():
             await self.remove_participant_from_family(
                 family_id=old_family_id, participant_id=participant_id
             )

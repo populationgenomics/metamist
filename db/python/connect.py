@@ -2,72 +2,48 @@
 Code for connecting to Postgres database
 """
 
-import abc
 import asyncio
 import json
 import logging
 import os
+import urllib.parse
 from collections.abc import Iterable
+from contextlib import asynccontextmanager
+from string.templatelib import Template
+from typing import Any
 
-import databases
+from psycopg import AsyncConnection, AsyncCursor
+from psycopg.pq import TransactionStatus
+from psycopg.rows import DictRow, dict_row
+from psycopg.types.enum import EnumInfo, register_enum
+from psycopg_pool import AsyncConnectionPool
 
-from api.settings import LOG_DATABASE_QUERIES
+from api.settings import DB_POOL_MAX_SIZE, DB_POOL_MIN_SIZE
 from db.python.tables.project import ProjectPermissionsTable
 from db.python.utils import (
     InternalError,
+    NoOpAenter,
     NoProjectAccess,
     NotFoundError,
     ProjectDoesNotExist,
 )
+from models.enums.analysis import AnalysisStatus
 from models.models.project import Project, ProjectId, ProjectMemberRole
 
 
 logging.basicConfig(level=logging.WARNING)
 logger = logging.getLogger(__name__)
 
-TABLES_ORDERED_BY_FK_DEPS = [
-    'project',
-    'group',
-    'analysis',
-    'participant',
-    'sample',
-    'sequencing_group',
-    'assay',
-    'sequencing_group_assay',
-    'analysis_sequencing_group',
-    'assay_external_id',
-    'participant_external_id',
-    'sample_external_id',
-    'sequencing_group_external_id',
-    'family',
-    'family_external_id',
-    'family_participant',
-    'participant_phenotypes',
-    'project_member',
-    'group_member',
-    'cohort_template',
-    'cohort',
-    'cohort_sequencing_group',
-    'analysis_cohort',
-    'analysis_runner',
-    'output_file',
-    'analysis_outputs',
-    'comment',
-    'sample_comment',
-    'project_comment',
-    'assay_comment',
-    'sequencing_group_comment',
-    'participant_comment',
-    'family_comment',
-][::-1]
+MAIN_SCHEMA = 'main'
+HISTORY_SCHEMA = 'history'
 
 
 class Connection:
-    """Stores a DB connection, project and author"""
+    """Stores a DB connection config, project and author"""
 
     def __init__(
         self,
-        connection: databases.Database,
+        pg_connection: AsyncConnection[DictRow],
         project: Project | None,
         project_id_map: dict[ProjectId, Project],
         project_name_map: dict[str, Project],
@@ -76,7 +52,7 @@ class Connection:
         ar_guid: str | None,
         meta: dict[str, str] | None = None,
     ):
-        self.__connection: databases.Database = connection
+        self.__pg_connection: AsyncConnection[DictRow] = pg_connection
         self.__project: Project | None = project
         self.__project_id_map = project_id_map
         self.__project_name_map = project_name_map
@@ -89,9 +65,9 @@ class Connection:
         self._audit_log_lock = asyncio.Lock()
 
     @property
-    def connection(self):
-        """Public getter for private project class variable"""
-        return self.__connection
+    def pg_connection(self):
+        """Public getter for private pg_connection class variable"""
+        return self.__pg_connection
 
     @property
     def project(self):
@@ -112,6 +88,44 @@ class Connection:
     def project_id(self):
         """Safely get the project id from the project model attached to the connection"""
         return self.project.id if self.project is not None else None
+
+    @asynccontextmanager
+    async def transaction(self):
+        """
+        Async context manager to open a transaction if there isn't already one open
+
+        This helps avoid us creating a bunch of savepoints with nested transactions.
+        We rarely, if ever, need to partially roll back a transaction so savepoints
+        are an unnecessary performance hit in most cases.
+
+        @see https://about.gitlab.com/blog/why-we-spent-the-last-month-eliminating-postgresql-subtransactions/
+        """
+        conn = self.pg_connection
+        in_transaction = conn.info.transaction_status == TransactionStatus.INTRANS
+
+        with_function = conn.transaction if not in_transaction else NoOpAenter
+        async with with_function():
+            yield
+
+    @staticmethod
+    async def must_fetch_one(cur: AsyncCursor[DictRow]) -> dict[str, Any]:
+        """
+        Fetch a row from the cursor and return it, ensuring that a row was
+        indeed obtained. This is a wrapper for cur.fetchone() for use when
+        it is (or should be) guaranteed that one row will be returned.
+        """
+        res = await cur.fetchone()
+        assert res is not None, f'No row selected when one expected'
+        return res
+
+    async def execute_must_fetch_one(self, query: Template) -> dict[str, Any]:
+        """
+        Execute the query and return the resulting row, ensuring that a row was
+        indeed obtained. This is a wrapper for pg_connection.execute() + cursor.fetchone()
+        for use when it is (or should be) guaranteed that one row will be returned.
+        """
+        cur = await self.pg_connection.execute(query)
+        return await self.must_fetch_one(cur)
 
     def all_projects(self):
         """Return all projects that the current user has access to"""
@@ -246,7 +260,7 @@ class Connection:
                     AuditLogTable,
                 )
 
-                at = AuditLogTable(self)
+                at = AuditLogTable(connection=self)
                 self._audit_log_id = await at.create_audit_log(
                     author=self.author,
                     on_behalf_of=self.on_behalf_of,
@@ -258,6 +272,13 @@ class Connection:
 
         return self._audit_log_id
 
+    def update_project(self, project_name: str):
+        """Update the project attached to the connection to the specified project name"""
+        if project_name not in self.project_name_map:
+            raise ProjectDoesNotExist(project_name)
+
+        self.__project = self.project_name_map[project_name]
+
     async def refresh_projects(self):
         """
         Re-fetch the projects for the current user and update the connection.
@@ -265,8 +286,7 @@ class Connection:
         creation, and really only for tests. The API fetches projects on each request
         so subsequent requests after updates will already have up-to-date data
         """
-        conn = self.connection
-        pt = ProjectPermissionsTable(connection=None, database_connection=conn)
+        pt = ProjectPermissionsTable(connection=self)
 
         project_id_map, project_name_map = await pt.get_projects_accessible_by_user(
             user=self.author
@@ -278,27 +298,8 @@ class Connection:
             self.__project = self.project_id_map.get(self.project_id)
 
 
-class DatabaseConfiguration(abc.ABC):
-    """Base class for DatabaseConfiguration"""
-
-    @abc.abstractmethod
-    def get_connection_string(self) -> str:
-        """Get connection string"""
-        raise NotImplementedError
-
-
-class ConnectionStringDatabaseConfiguration(DatabaseConfiguration):
-    """Database Configuration that takes a literal DatabaseConfiguration"""
-
-    def __init__(self, connection_string: str):
-        self.connection_string = connection_string
-
-    def get_connection_string(self):
-        return self.connection_string
-
-
-class CredentialedDatabaseConfiguration(DatabaseConfiguration):
-    """Class to hold information about a MySqlConfiguration"""
+class CredentialedDatabaseConfiguration:
+    """Class to hold information about a SQLConfiguration"""
 
     def __init__(
         self,
@@ -315,15 +316,15 @@ class CredentialedDatabaseConfiguration(DatabaseConfiguration):
         self.password = password
 
     @staticmethod
-    def dev_config() -> 'CredentialedDatabaseConfiguration':
+    def dev_config() -> CredentialedDatabaseConfiguration:
         """Dev config for local database with name 'sm_dev'"""
         # consider pulling from env variables
         return CredentialedDatabaseConfiguration(
-            dbname=os.environ.get('SM_DEV_DB_NAME', 'sm_dev'),
-            username=os.environ.get('SM_DEV_DB_USER', 'root'),
-            password=os.environ.get('SM_DEV_DB_PASSWORD', ''),
-            host=os.environ.get('SM_DEV_DB_HOST', '127.0.0.1'),
-            port=os.environ.get('SM_DEV_DB_PORT', '3306'),
+            dbname=os.environ.get('SM_DEV_DB_NAME', 'metamist_db'),
+            username=os.environ.get('SM_DEV_DB_USER', 'metamist'),
+            password=os.environ.get('SM_DEV_DB_PASSWORD', 'metamist_password'),
+            host=os.environ.get('SM_DEV_DB_HOST', 'localhost'),
+            port=os.environ.get('SM_DEV_DB_PORT', '5432'),
         )
 
     def get_connection_string(self):
@@ -335,24 +336,55 @@ class CredentialedDatabaseConfiguration(DatabaseConfiguration):
         u_p = self.username
 
         if self.password:
-            u_p += f':{self.password}'
+            u_p += f':{urllib.parse.quote(self.password)}'
         if self.port:
             _host += f':{self.port}'
 
-        options: dict[
-            str, str | int
-        ] = {}  # {'min_size': self.min_pool_size, 'max_size': self.max_pool_size}
-        _options = '&'.join(f'{k}={v}' for k, v in options.items())
-
-        url = f'mysql://{u_p}@{_host}/{self.dbname}?{_options}'
+        url = f'postgresql://{u_p}@{_host}/{self.dbname}'
 
         return url
+
+
+async def configure_pg_connection(connection: AsyncConnection):
+    """
+    Configure a new connection
+
+    - set the search path to include the main and history schemas
+    - set autocommit to True for more predictable behaviours
+        this avoids creating transactions for queries that don't need them, and requires
+        us to explictly create transactions when we need them
+
+    """
+    async with connection:
+        await connection.set_autocommit(True)
+        await connection.execute(
+            f'SET search_path TO public, {MAIN_SCHEMA}, {HISTORY_SCHEMA};'
+        )
+
+        # register enums on the connection
+        project_member_role_info = await EnumInfo.fetch(
+            connection, 'project_member_role'
+        )
+        if project_member_role_info is None:
+            raise ValueError("Enum type 'project_member_role' not found in database")
+        register_enum(project_member_role_info, connection, ProjectMemberRole)
+
+        analysis_status_info = await EnumInfo.fetch(connection, 'analysis_status')
+        if analysis_status_info is None:
+            raise ValueError("Enum type 'analysis_status' not found in database")
+        register_enum(
+            analysis_status_info,
+            connection,
+            AnalysisStatus,
+            mapping={m: m.value for m in AnalysisStatus},
+        )
 
 
 class SMConnections:
     """Contains useful functions for connecting to the database"""
 
     _credentials: CredentialedDatabaseConfiguration | None = None
+    _postgres_pool: AsyncConnectionPool[AsyncConnection[DictRow]] | None = None
 
     @staticmethod
     def _get_config():
@@ -370,52 +402,31 @@ class SMConnections:
         return SMConnections._credentials
 
     @staticmethod
-    def make_connection(
-        config: DatabaseConfiguration, log_database_queries: bool | None = None
-    ):
-        """Create connection from dbname"""
-        # the connection string will prepare pooling automatically
-        _should_log = (
-            log_database_queries
-            if log_database_queries is not None
-            else LOG_DATABASE_QUERIES
-        )
-        return databases.Database(config.get_connection_string(), echo=_should_log)
+    def get_postgres_pool() -> AsyncConnectionPool[AsyncConnection[DictRow]]:
+        """Get the global Postgres connection pool"""
 
-    @staticmethod
-    async def connect():
-        """Create connections to database"""
+        if SMConnections._postgres_pool:
+            return SMConnections._postgres_pool
 
-        # this will now not connect, new connection will be made on every request
-        return False
-
-    @staticmethod
-    async def disconnect():
-        """Disconnect from database"""
-
-        return False
-
-    @staticmethod
-    async def get_made_connection():
-        """
-        Makes a new connection to the database on each call
-        """
         credentials = SMConnections._get_config()
 
-        if credentials is None:
-            raise InternalError(
-                'The server has been misconfigured, please '
-                'contact your system administrator'
-            )
-
-        conn = SMConnections.make_connection(credentials)
-        await conn.connect()
-
-        return conn
+        pool: AsyncConnectionPool[AsyncConnection[DictRow]] = AsyncConnectionPool(
+            conninfo=credentials.get_connection_string(),
+            # pool is opened/closed by api server lifespan event
+            open=False,
+            min_size=DB_POOL_MIN_SIZE,
+            max_size=DB_POOL_MAX_SIZE,
+            check=AsyncConnectionPool.check_connection,
+            configure=configure_pg_connection,
+            kwargs={'row_factory': dict_row},
+        )  # type: ignore (psycopg can't infer the row factory type here and thinks rows will be tuples not dicts)
+        SMConnections._postgres_pool = pool
+        return pool
 
     @staticmethod
     async def get_connection_with_project(
         *,
+        pg_connection: AsyncConnection[DictRow],
         author: str,
         project_name: str,
         allowed_roles: set[ProjectMemberRole],
@@ -427,26 +438,20 @@ class SMConnections:
         # maybe it makes sense to perform permission checks here too
         logger.debug(f'Authenticate connection to {project_name} with {author!r}')
 
-        conn = await SMConnections.get_made_connection()
-        pt = ProjectPermissionsTable(connection=None, database_connection=conn)
-
-        project_id_map, project_name_map = await pt.get_projects_accessible_by_user(
-            user=author
-        )
-
-        if project_name not in project_name_map:
-            raise ProjectDoesNotExist(project_name)
-
+        # Instantiate connection with some bits missing so that we can check access
         connection = Connection(
-            connection=conn,
+            pg_connection=pg_connection,
             author=author,
-            project=project_name_map[project_name],
-            project_id_map=project_id_map,
-            project_name_map=project_name_map,
+            project=None,
+            project_id_map={},
+            project_name_map={},
             on_behalf_of=on_behalf_of,
             ar_guid=ar_guid,
             meta=meta,
         )
+
+        await connection.refresh_projects()
+        connection.update_project(project_name)
 
         connection.check_access(allowed_roles)
 
@@ -454,26 +459,29 @@ class SMConnections:
 
     @staticmethod
     async def get_connection_no_project(
-        author: str, ar_guid: str, meta: dict[str, str], on_behalf_of: str | None
+        pg_connection: AsyncConnection[DictRow],
+        author: str,
+        ar_guid: str,
+        meta: dict[str, str],
+        on_behalf_of: str | None,
+        project_id_map: dict[ProjectId, Project] | None = None,
+        project_name_map: dict[str, Project] | None = None,
     ):
         """Get a db connection from a project and user"""
         # maybe it makes sense to perform permission checks here too
         logger.debug(f'Authenticate no-project connection with {author!r}')
 
-        conn = await SMConnections.get_made_connection()
-
-        pt = ProjectPermissionsTable(connection=None, database_connection=conn)
-        project_id_map, project_name_map = await pt.get_projects_accessible_by_user(
-            user=author
-        )
-
-        return Connection(
-            connection=conn,
+        connection = Connection(
+            pg_connection=pg_connection,
             author=author,
             project=None,
             on_behalf_of=on_behalf_of,
             ar_guid=ar_guid,
             meta=meta,
-            project_id_map=project_id_map,
-            project_name_map=project_name_map,
+            project_id_map=project_id_map or {},
+            project_name_map=project_name_map or {},
         )
+
+        if project_id_map is None or project_name_map is None:
+            await connection.refresh_projects()
+        return connection

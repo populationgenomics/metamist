@@ -1,6 +1,7 @@
+from collections.abc import Mapping
 from typing import Any
 
-from models.base import OpenApiGenNoneType, SMBase, parse_sql_bool, parse_sql_dict
+from models.base import OpenApiGenNoneType, SMBase
 from models.models.assay import Assay, AssayInternal, AssayUpsert, AssayUpsertInternal
 from models.utils.sample_id_format import sample_id_format, sample_id_transform_to_raw
 from models.utils.sequencing_group_id_format import (
@@ -32,29 +33,17 @@ class SequencingGroupInternal(SMBase):
     # similar to a sample ID, this is stored internally as an integer,
     # but displayed as a string
     id: SequencingGroupInternalId | None = None
-    type: str | None = None
-    technology: str | None = None
-    platform: str | None = None
+    type: str
+    technology: str
+    platform: str
     meta: dict[str, Any] | None = None
-    sample_id: int | None = None
+    sample_id: int
     external_ids: dict[str, str] | None = {}
-    archived: bool | None = None
+    archived: bool
 
     project: int | None = None
 
     assays: list[AssayInternal] | None = None
-
-    @classmethod
-    def from_db(cls, **kwargs):
-        """From database model"""
-        meta = parse_sql_dict(kwargs.pop('meta'))
-
-        _archived = parse_sql_bool(kwargs.pop('archived', None))
-        external_ids = parse_sql_dict(kwargs.pop('external_ids', None)) or {}
-
-        return SequencingGroupInternal(
-            **kwargs, archived=_archived, meta=meta, external_ids=external_ids
-        )
 
     def to_external(self):
         """Convert to transport model"""
@@ -63,8 +52,8 @@ class SequencingGroupInternal(SMBase):
             type=self.type,
             technology=self.technology,
             platform=self.platform,
-            external_ids=self.external_ids,
-            meta=self.meta,
+            external_ids=self.external_ids or {},
+            meta=self.meta or {},
             sample_id=sample_id_format(self.sample_id),
             assays=[a.to_external() for a in self.assays or []],
             archived=self.archived,
@@ -107,7 +96,7 @@ class SequencingGroupUpsertInternal(SMBase):
     platform: str | None = None  # fk
     meta: dict[str, Any] | None = None
     sample_id: int | None = None
-    external_ids: dict[str, str] | None = None
+    external_ids: Mapping[str, str | None] | None = None
 
     assays: list[AssayUpsertInternal] | None = None
 

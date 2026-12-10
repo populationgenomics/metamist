@@ -1,5 +1,5 @@
 default_language_version:
-    python: python3.11
+    python: python3.14
 
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
@@ -44,29 +44,10 @@ repos:
       # Run the formatter.
       - id: ruff-format
 
-  # mypy
-  - repo: https://github.com/pre-commit/mirrors-mypy
-    rev: v1.8.0
+  - repo: https://github.com/RobertCraigie/pyright-python
+    rev: v1.1.409
     hooks:
-      - id: mypy
-        args: [
-            --pretty,
-            --show-error-codes,
-            --no-strict-optional,
-            --ignore-missing-imports,
-            --install-types,
-            --non-interactive,
-            # --show-error-context,
-            --check-untyped-defs,
-            --explicit-package-bases,
-            --disable-error-code,
-            operator,
-          ]
-        additional_dependencies:
-          - strawberry-graphql[fastapi]==0.268.1
-          # graphql-core 3.3 breaks the strawberry 0.268 mypy plugin, match uv.lock
-          - graphql-core==3.2.5
-          - types-PyMySQL==1.1.0.1
+      - id: pyright
 
   - repo: https://github.com/woodruffw/zizmor-pre-commit
     rev: v1.5.2

@@ -1,14 +1,14 @@
 import dataclasses
-import re
-from collections.abc import Callable, Sequence
+import datetime
+from collections.abc import Callable, Mapping, Sequence
 from enum import Enum
-from typing import Any, Generic, TypeVar
+from string.templatelib import Template
+from typing import Any, TypeVar
+
+from psycopg import sql
 
 from db.python.utils import escape_like_term
 from models.base import SMBase
-
-
-NONFIELD_CHARS_REGEX = re.compile(r'[^a-zA-Z0-9_]')
 
 
 T = TypeVar('T')
@@ -39,7 +39,18 @@ def get_hashable_value(value):  # noqa: PLR0911
     return hash(value)
 
 
-class GenericFilter(SMBase, Generic[T]):
+def is_literally_TRUE(s: Template):  # noqa: N802 allow ..._TRUE name
+    """Return whether the template argument is just t'TRUE' exactly"""
+    return len(s.strings) == 1 and s.strings[0] == 'TRUE'
+
+
+def join_sql_with_AND(clauses: list[Template]) -> Template:  # noqa: N802 allow ..._AND name
+    """Join SQL snippets with AND, dropping redundant '...AND TRUE AND...' entries"""
+    nontrivial = [sql for sql in clauses if not is_literally_TRUE(sql)]
+    return sql.SQL(' AND ').join(nontrivial) if len(nontrivial) > 0 else t'TRUE'
+
+
+class GenericFilter[T](SMBase):
     """
     Generic filter for eq, in_ (in) and nin (not in)
     """
@@ -101,128 +112,103 @@ class GenericFilter(SMBase, Generic[T]):
         """Override to ensure we can hash this object"""
         return hash(self.get_hashable_value())
 
-    @staticmethod
-    def generate_field_name(name):
+    def to_sql(self, column: str | Template) -> Template:
         """
-        Replace any non \\w characters with an underscore
+        Convert to SQL, and avoid SQL injection.
 
-        >>> GenericFilter.generate_field_name('foo')
-        'foo'
-        >>> GenericFilter.generate_field_name('foo.bar')
-        'foo_bar'
-        >>> GenericFilter.generate_field_name('$foo bar:>baz')
-        '_foo_bar__baz'
-        """  # noqa: D301
-        return NONFIELD_CHARS_REGEX.sub('_', name)
-
-    def is_false(self) -> bool:
-        """
-        The filter will resolve to False (usually because the in_ is an empty list)
-        """
-        return self.in_ is not None and len(self.in_) == 0
-
-    def to_sql(
-        self, column: str, column_name: str | None = None
-    ) -> tuple[str, dict[str, T | list[T]]]:
-        """
-        Convert to SQL, and avoid SQL injection
+        **Note**:
+            If column contains an expression, it _must_ be of type Template.
+            If column is a column name, it should be of type str.
 
         Args:
-            column (str): The expression, or column name that derives the values
-            column_name (str, optional): A column name to use in the field_override.
-                We'll replace any non-alphanumeric characters with an _.
-                (Defaults to None)
+            column (str | Template): The expression, or column name that derives the values.
 
         Returns:
-            tuple[str, dict[str, T | list[T]]]: (condition, prepared_values)
+            Template
         """
-        conditionals = []
-        values: dict[str, T | list[T]] = {}
-        _column_name = column_name or column
+        filters: list[Template] = []
 
-        if not isinstance(column, str):
-            raise ValueError(f'Column {_column_name!r} must be a string')
+        # MARIADB BACKWARDS COMPATIBILITY:
+        # Goal: Make all string comparisions case insensitive
+        # We are going to do a check on all of the filter fields
+        # if their type is str, make sure that the value is set to
+        # CASEFOLD(value) and the column query is also wrapped in CASEFOLD
+        pg_type = self.infer_pg_type_from_filter()
+
+        def wrap_val(val: T | str):
+            if pg_type == 'text':
+                return t'CASEFOLD({val})'
+            return t'{val}'
+
+        def wrap_val_list(val_list: list[T]):
+            if pg_type == 'text':
+                return t'(SELECT CASEFOLD(val) FROM unnest({val_list}::text[]) AS val)'
+            return t'{val_list}'
+
+        original_column_query = (
+            column
+            if isinstance(column, Template)
+            else t'{sql.Identifier(*column.split(".")):i}'
+        )
+
+        # Add CASEFOLD to the column query if any of the fields are strings
+        column_query = original_column_query
+        if pg_type == 'text':
+            column_query = t'CASEFOLD({original_column_query:q})'
+
         if self.eq is not None:
-            k = self.generate_field_name(_column_name + '_eq')
-            conditionals.append(f'{column} = :{k}')
-            values[k] = self._sql_value_prep(self.eq)
+            filters.append(t'{column_query:q} = {wrap_val(self.eq):q}')
         if self.neq is not None:
-            k = self.generate_field_name(_column_name + '_neq')
-            conditionals.append(f'{column} != :{k}')
-            values[k] = self._sql_value_prep(self.neq)
+            filters.append(t'{column_query:q} IS DISTINCT FROM {wrap_val(self.neq):q}')
         if self.in_ is not None:
-            if len(self.in_) == 0:
-                # in an empty list is always false
-                return 'FALSE', {}
             if not isinstance(self.in_, list):
                 raise ValueError('IN filter must be a list')
-            if len(self.in_) == 1:
-                k = self.generate_field_name(_column_name + '_in_eq')
-                conditionals.append(f'{column} = :{k}')
-                values[k] = self._sql_value_prep(self.in_[0])
-            else:
-                k = self.generate_field_name(_column_name + '_in')
-                conditionals.append(f'{column} IN :{k}')
-                values[k] = self._sql_value_prep(self.in_)
+
+            # in an empty list is always false
+            if len(self.in_) == 0:
+                return t'FALSE'
+
+            filters.append(t'{column_query:q} = ANY({wrap_val_list(self.in_):q})')
+
         if self.nin is not None and len(self.nin) > 0:
-            # not in an empty list is always true
             if not isinstance(self.nin, list):
                 raise ValueError('NIN filter must be a list')
-            k = self.generate_field_name(column + '_nin')
-            conditionals.append(f'{column} NOT IN :{k}')
-            values[k] = self._sql_value_prep(self.nin)
+
+            # Include NULLs here as the user would expect to recieve nulls in the
+            # results when they are trying to exclude certain values
+            filters.append(
+                t'({column_query:q} IS NULL OR NOT ({column_query:q} = ANY({wrap_val_list(self.nin):q})))'
+            )
         if self.gt is not None:
-            k = self.generate_field_name(column + '_gt')
-            conditionals.append(f'{column} > :{k}')
-            values[k] = self._sql_value_prep(self.gt)
+            filters.append(t'{column_query:q} > {self.gt}')
         if self.gte is not None:
-            k = self.generate_field_name(column + '_gte')
-            conditionals.append(f'{column} >= :{k}')
-            values[k] = self._sql_value_prep(self.gte)
+            filters.append(t'{column_query:q} >= {self.gte}')
         if self.lt is not None:
-            k = self.generate_field_name(column + '_lt')
-            conditionals.append(f'{column} < :{k}')
-            values[k] = self._sql_value_prep(self.lt)
+            filters.append(t'{column_query:q} < {self.lt}')
         if self.lte is not None:
-            k = self.generate_field_name(column + '_lte')
-            conditionals.append(f'{column} <= :{k}')
-            values[k] = self._sql_value_prep(self.lte)
+            filters.append(t'{column_query:q} <= {self.lte}')
         if self.contains is not None:
-            search_term = escape_like_term(str(self.contains))
-            k = self.generate_field_name(column + '_contains')
-            conditionals.append(f'{column} LIKE :{k}')
-            values[k] = self._sql_value_prep(f'%{search_term}%')
+            search_term = wrap_val(escape_like_term(str(self.contains)))
+            filters.append(
+                t"{original_column_query:q} ILIKE '%' || {search_term:q} || '%'"
+            )
         if self.icontains is not None:
-            search_term = escape_like_term(str(self.icontains))
-            k = self.generate_field_name(column + '_icontains')
-            conditionals.append(f'LOWER({column}) LIKE LOWER(:{k})')
-            values[k] = self._sql_value_prep(f'%{search_term}%')
+            search_term = wrap_val(escape_like_term(str(self.icontains)))
+            filters.append(
+                t"{original_column_query:q} ILIKE '%' || {search_term:q} || '%'"
+            )
         if self.startswith is not None:
-            search_term = escape_like_term(str(self.startswith))
-            k = self.generate_field_name(column + '_startswith')
-            conditionals.append(f'{column} LIKE :{k}')
-            values[k] = self._sql_value_prep(escape_like_term(search_term) + '%')
+            search_term = wrap_val(escape_like_term(str(self.startswith)))
+            filters.append(t"{original_column_query:q} ILIKE {search_term:q} || '%'")
         if self.isnull is not None:
             if self.isnull:
-                conditionals.append(f'{column} IS NULL')
+                filters.append(t'{column_query:q} IS NULL')
             else:
-                conditionals.append(f'{column} IS NOT NULL')
+                filters.append(t'{column_query:q} IS NOT NULL')
 
-        return ' AND '.join(conditionals), values
+        return join_sql_with_AND(filters)
 
-    @staticmethod
-    def _sql_value_prep(value):
-        if isinstance(value, list):
-            return [GenericFilter._sql_value_prep(v) for v in value]
-        if isinstance(value, Enum):
-            return value.value
-        if isinstance(value, dict):
-            return {k: GenericFilter._sql_value_prep(v) for k, v in value.items()}
-
-        # nothing else to do at this itme
-        return value
-
-    def transform(self, func: Callable[[T], X]) -> 'GenericFilter[X]':
+    def transform(self, func: Callable[[T], X]) -> GenericFilter[X]:
         """
         Apply a function to each value in the filter
         """
@@ -241,6 +227,56 @@ class GenericFilter(SMBase, Generic[T]):
             isnull=self.isnull,
         )
 
+    def infer_pg_type_from_filter(self) -> str | None:
+        """
+        Infer the SQL cast type from actual values in the filter
+
+        In order for these values to work you could just check the
+        type of the first non-None value, but to be thorough we will enforce
+        that all values in the filter (excluding isnull) are of the same type.
+
+        This does require trust in the user to apply an appropriate filter
+        for the column key value type e.g. for the json column "meta" and a row value {'favnum': int}
+        We hope that a filter would be appropriately applied like
+        meta={'favnum': GenericFilter(eq=5)} <- we'll infer the type as integer from the value 5
+        and not
+        meta={'favnum': GenericFilter(eq='five')} <- we'll infer the type as text
+
+        If the casting of any value fails, the database will raise an error.
+
+        If the type cannot be inferred, None is returned
+        """
+        # Collect all non-None comparison values
+        sample_values: list[Any] = []
+        for k, v in self.__dict__.items():
+            if k == 'isnull' or v is None:
+                continue
+            if isinstance(v, list):
+                sample_values.extend(v)
+            else:
+                sample_values.append(v)
+
+        # Infer type non-None values
+        cast_types: set[str] = set()
+        for v in sample_values:
+            if isinstance(v, bool):
+                cast_types.add('bool')
+            elif isinstance(v, (int, float)):
+                cast_types.add('numeric')
+            elif isinstance(v, Enum):
+                cast_types.add('enum')
+            elif isinstance(v, (datetime.datetime, datetime.date)):
+                cast_types.add('timestamp')
+            elif isinstance(v, str):
+                cast_types.add('text')
+
+        if len(cast_types) > 1:
+            raise ValueError(
+                f'Mixed types in filter values: {cast_types}. All values in a filter must be of the same type.'
+            )
+
+        return cast_types.pop() if cast_types else None
+
 
 GenericMetaFilter = dict[str, GenericFilter[Any]]
 
@@ -258,21 +294,6 @@ class GenericFilterModel:
     def get_hashable_value(self):
         """Get value that we could run hash on"""
         return get_hashable_value((self.__class__.__name__, *dataclasses.astuple(self)))
-
-    def is_false(self) -> bool:
-        """
-        Returns False if any of the internal filters is FALSE
-        """
-        for field in dataclasses.fields(self):
-            value = getattr(self, field.name)
-            if isinstance(value, GenericFilter) and value.is_false():
-                return True
-
-            if isinstance(value, dict):  # noqa: SIM102
-                if any(f.is_false() for f in value.values()):
-                    return True
-
-        return False
 
     def __post_init__(self):
         for field in dataclasses.fields(self):
@@ -312,13 +333,11 @@ class GenericFilterModel:
 
     def to_sql(
         self,
-        field_overrides: dict[str, str] | None = None,
+        field_overrides: Mapping[str, str | Template] | None = None,
         only: list[str] | None = None,
         exclude: list[str] | None = None,
-    ) -> tuple[str, dict[str, Any]]:
+    ) -> Template:
         """Convert the model to SQL, and avoid SQL injection"""
-        if self.is_false():
-            return 'FALSE', {}
 
         _foverrides = field_overrides or {}
 
@@ -332,7 +351,7 @@ class GenericFilterModel:
             )
 
         fields = dataclasses.fields(self)
-        conditionals, values = [], {}
+        filters: list[Template] = []
         for field in fields:
             if only and field.name not in only:
                 continue
@@ -342,54 +361,71 @@ class GenericFilterModel:
             fcolumn = _foverrides.get(field.name, field.name)
             if filter_ := getattr(self, field.name):
                 if isinstance(filter_, dict):
-                    meta_conditionals, meta_values = prepare_query_from_dict_field(
-                        filter_=filter_, field_name=field.name, column_name=fcolumn
+                    filters.append(
+                        prepare_query_from_dict_field(
+                            filter_=filter_, column_name=fcolumn
+                        )
                     )
-                    conditionals.extend(meta_conditionals)
-                    values.update(meta_values)
                 elif isinstance(filter_, GenericFilter):
-                    fconditionals, fvalues = filter_.to_sql(fcolumn)
-                    conditionals.append(fconditionals)
-                    values.update(fvalues)
-                elif not isinstance(field.type, (GenericFilter, dict)):
-                    values.update({fcolumn: filter_})
-                    conditionals.append(f'{fcolumn} = :{fcolumn}')
+                    filters.append(filter_.to_sql(fcolumn))
                 else:
                     raise ValueError(
                         f'Filter {field.name} must be a GenericFilter or dict[str, GenericFilter]'
                     )
 
-        if not conditionals:
-            return 'True', {}
-
-        return ' AND '.join(filter(None, conditionals)), values
+        return join_sql_with_AND(filters)
 
 
 def prepare_query_from_dict_field(
-    filter_, field_name, column_name
-) -> tuple[list[str], dict[str, Any]]:
+    filter_: dict[str, Any],
+    column_name: str | Template,
+) -> Template:
     """
     Prepare a SQL query from a dict field, which is a dict of GenericFilters.
     Usually this is a JSON field in the database that we want to query on.
+
     """
-    conditionals: list[str] = []
-    values: dict[str, Any] = {}
+
+    column_query = (
+        column_name
+        if isinstance(column_name, Template)
+        else t'{sql.Identifier(*column_name.split(".")):i}'
+    )
+
+    conditionals: list[Template] = []
     for key, value in filter_.items():
         if not isinstance(value, GenericFilter):
-            raise ValueError(f'Filter {field_name} must be a GenericFilter')
-        if '"' in key:
-            raise ValueError('Meta key contains " character, which is not allowed')
+            raise ValueError(f'Filter {column_name} must be a GenericFilter')
 
-        # using JSON_UNQUOTE is important here as by default JSON_EXTRACT will return
-        # a quoted string which means that filters like in_ and startswith will not
-        # work as the returned value starts with a " character. Strangely `eq` queries
-        # were working fine as mariadb was casting the filter value to a JSON string
-        # before comparing.
-        fconditionals, fvalues = value.to_sql(
-            f"JSON_UNQUOTE(JSON_EXTRACT({column_name}, '$.{key}'))",
-            column_name=f'{column_name}_{key}',
+        # In the case where an 'isnull' filter is applied and the type
+        # cannot be inferred, we will default to text
+        pg_type = value.infer_pg_type_from_filter() or 'text'
+
+        if pg_type == 'enum':
+            raise ValueError(
+                f'Unsupported type "enum" for dict field filter. '
+                f'Enum types are not supported in dict field filters because the database cannot infer the correct enum type to cast to.'
+            )
+
+        # Validate that the pg_type is supported for dict field queries
+        # The `returning {pg_type}` clause only works with numeric, bool, or text
+        supported_types = {'numeric', 'bool', 'text'}
+        if pg_type not in supported_types:
+            raise ValueError(
+                f'Unsupported type {pg_type!r} for dict field filter. '
+                f'Supported types are: {", ".join(sorted(supported_types))}'
+            )
+
+        _inner_query = value.to_sql(
+            t"json_query(a, '$' returning {pg_type:i} omit quotes)"
         )
-        conditionals.append(fconditionals)
-        values.update(fvalues)
 
-    return conditionals, values
+        if not is_literally_TRUE(_inner_query):
+            conditionals.append(t"""
+            exists (
+                select 1 FROM (SELECT 1) AS dummy_row -- need at least one row for negation comparisons to work
+                LEFT JOIN LATERAL jsonb_path_query({column_query:q}, ('$.' || {key})::jsonpath) a ON TRUE
+                where {_inner_query:q}
+            )""")
+
+    return join_sql_with_AND(conditionals)

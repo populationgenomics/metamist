@@ -167,7 +167,7 @@ def generate_pedigree_rows(num_families=1):  # noqa: D417
             )
             continue
 
-        if num_individuals_in_family == 2:  # Duo  # noqa: PLR2004
+        if num_individuals_in_family == 2:  # Duo
             parent_id = generate_random_id(used_ids)
             parent_sex = random.choice([1, 2])
             parent_affected = random.choices([0, 1, 2], weights=[0.05, 0.8, 0.15], k=1)[
@@ -349,6 +349,8 @@ async def generate_sample_entries(
                 participant_id=participant_id,
                 sequencing_groups=[],
             )
+            assert sample is not None
+            assert sample.sequencing_groups is not None
             samples.append(sample)
 
             for stype in generate_sequencing_type(
@@ -372,6 +374,8 @@ async def generate_sample_entries(
                     },
                     assays=[],
                 )
+                assert sg is not None
+                assert sg.assays is not None
                 sample.sequencing_groups.append(sg)
                 for _ in range(
                     generate_random_number_within_distribution(

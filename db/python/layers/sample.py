@@ -1,13 +1,13 @@
 import datetime
 from typing import Any, NamedTuple
 
-from api.utils import group_by
+from api.utils import ensure_nonnone, group_by
 from db.python.filters import GenericFilter
 from db.python.layers.assay import AssayLayer
 from db.python.layers.base import BaseLayer, Connection
 from db.python.layers.sequencing_group import SequencingGroupLayer
 from db.python.tables.sample import SampleFilter, SampleTable
-from db.python.utils import NoOpAenter, NotFoundError
+from db.python.utils import NotFoundError
 from models.models.project import (
     FullWriteAccessRoles,
     ProjectId,
@@ -66,7 +66,7 @@ class SampleLayer(BaseLayer):
             projects, allowed_roles=ReadAccessRoles
         )
 
-        grouped_samples = group_by(samples, lambda s: s.participant_id)
+        grouped_samples = group_by(samples, lambda s: ensure_nonnone(s.participant_id))
 
         return grouped_samples
 
@@ -94,7 +94,7 @@ class SampleLayer(BaseLayer):
     async def get_sample_id_map_by_external_ids(
         self,
         external_ids: list[str],
-        project: ProjectId = None,
+        project: ProjectId | None = None,
         allow_missing=False,
     ) -> dict[str, int]:
         """Get map of samples {(any) external_id: internal_id}"""
@@ -221,12 +221,8 @@ class SampleLayer(BaseLayer):
         project: ProjectId | None = None,
         process_sequencing_groups: bool = True,
         process_assays: bool = True,
-        open_transaction: bool = True,
     ) -> SampleUpsertInternal:
         """Upsert a sample"""
-        with_function = (
-            self.connection.connection.transaction if open_transaction else NoOpAenter
-        )
         if sample.id:
             pjcts = await self.st.get_project_ids_for_sample_ids([sample.id])
             self.connection.check_access_to_projects_for_ids(
@@ -240,12 +236,12 @@ class SampleLayer(BaseLayer):
             )
 
         # safely ignore nested samples here
-        async with with_function():
+        async with self.connection.transaction():
             for r in self.unwrap_nested_samples([sample]):
                 s = r.sample
                 if not s.id:
                     s.id = await self.st.insert_sample(
-                        external_ids=s.external_ids,
+                        external_ids=s.external_ids or {},  # type: ignore
                         sample_type=s.type,
                         active=True,
                         meta=s.meta,
@@ -257,7 +253,7 @@ class SampleLayer(BaseLayer):
                 else:
                     # Otherwise update
                     await self.st.update_sample(
-                        id_=s.id,  # type: ignore
+                        id_=s.id,
                         external_ids=s.external_ids,
                         meta=s.meta,
                         participant_id=s.participant_id,
@@ -280,24 +276,17 @@ class SampleLayer(BaseLayer):
                     for assay in sample.non_sequencing_assays:
                         assay.sample_id = sample.id
                     if process_assays:
-                        await alayer.upsert_assays(
-                            sample.non_sequencing_assays, open_transaction=False
-                        )
+                        await alayer.upsert_assays(sample.non_sequencing_assays)
 
         return sample
 
     async def upsert_samples(
         self,
         samples: list[SampleUpsertInternal],
-        open_transaction: bool = True,
-        project: ProjectId = None,
+        project: ProjectId | None = None,
     ) -> list[SampleUpsertInternal]:
         """Batch upsert a list of samples with sequences"""
         seqglayer: SequencingGroupLayer = SequencingGroupLayer(self.connection)
-
-        with_function = (
-            self.connection.connection.transaction if open_transaction else NoOpAenter
-        )
 
         sids = [s.id for s in samples if s.id]
         if sids:
@@ -306,7 +295,7 @@ class SampleLayer(BaseLayer):
                 pjcts, allowed_roles=FullWriteAccessRoles
             )
 
-        async with with_function():
+        async with self.connection.transaction():
             # Create or update samples
             for sample in samples:
                 await self.upsert_sample(
@@ -314,7 +303,6 @@ class SampleLayer(BaseLayer):
                     project=project,
                     process_sequencing_groups=False,
                     process_assays=False,
-                    open_transaction=False,
                 )
 
             # Upsert all sequencing_groups (in turn relevant assays)
@@ -331,7 +319,7 @@ class SampleLayer(BaseLayer):
             ]
             if assays:
                 alayer = AssayLayer(self.connection)
-                await alayer.upsert_assays(assays, open_transaction=False)
+                await alayer.upsert_assays(assays)
 
         return samples
 
@@ -409,22 +397,6 @@ class SampleLayer(BaseLayer):
                 rounds.append(new_round)
 
         return retval
-
-    async def merge_samples(
-        self,
-        id_keep: int,
-        id_merge: int,
-    ):
-        """Merge two samples into one another"""
-        projects = await self.st.get_project_ids_for_sample_ids([id_keep, id_merge])
-        self.connection.check_access_to_projects_for_ids(
-            projects, allowed_roles=FullWriteAccessRoles
-        )
-
-        return await self.st.merge_samples(
-            id_keep=id_keep,
-            id_merge=id_merge,
-        )
 
     async def update_many_participant_ids(
         self, ids: list[int], participant_ids: list[int]

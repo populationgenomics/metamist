@@ -1,7 +1,5 @@
 line-length = 88
-# Make sure linting/formatting changes don't break compatibility with
-# python 3.10 which is the min supported version for the metamist python package
-target-version = "py310"
+target-version = "py314"
 
 exclude = [
     "packages/metamist/src/metamist/api/*",
@@ -15,6 +13,7 @@ exclude = [
 quote-style = "single"
 
 [lint]
+future-annotations = true
 select = [
     "E",        # pycodestyle errors - https://docs.astral.sh/ruff/rules/#error-e
     "D",        # pydocstyle - https://docs.astral.sh/ruff/rules/#pydocstyle-d
@@ -63,6 +62,8 @@ ignore = [
     "T201",
     # Allow assign before returning, can be useful for readability
     "RET504",
+    # Allow use of TypeVars rather than Py3.12+ type parameter syntax
+    "UP047",
 
     # Ignore overly pedantic docstring errors. These would require lots of fixing
     # on existing code to become compliant and aren't that important
@@ -89,6 +90,9 @@ ignore = [
 
 [lint.per-file-ignores]
 "__init__.py" = ["F401"]
+"test/**/*.py" = [
+    "PLR2004" # Tests often have checks for length of lists where we don't want to define a constant
+]
 
 
 [lint.pylint]

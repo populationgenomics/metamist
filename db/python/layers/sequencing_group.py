@@ -1,10 +1,10 @@
 from datetime import date
 
+from api.utils import ensure_nonnone
 from db.python.connect import Connection
 from db.python.filters.generic import GenericFilter
 from db.python.layers.assay import AssayLayer
 from db.python.layers.base import BaseLayer
-from db.python.tables.assay import AssayFilter, AssayTable, NoOpAenter
 from db.python.tables.sample import SampleTable
 from db.python.tables.sequencing_group import (
     SequencingGroupFilter,
@@ -106,17 +106,6 @@ class SequencingGroupLayer(BaseLayer):
 
         return sequencing_groups
 
-    async def get_sequencing_groups_create_date(
-        self, sequencing_group_ids: list[int]
-    ) -> dict[int, date]:
-        """
-        Get a map of {internal_sample_id: date_created} for list of sequencing_groups
-        """
-        if len(sequencing_group_ids) == 0:
-            return {}
-
-        return await self.seqgt.get_sequencing_groups_create_date(sequencing_group_ids)
-
     async def get_samples_create_date_from_sgs(
         self, sequencing_group_ids: list[int]
     ) -> dict[SequencingGroupInternalId, date]:
@@ -138,7 +127,7 @@ class SequencingGroupLayer(BaseLayer):
         self, sequencing_type: str
     ) -> dict[int, list[int]]:
         """
-        Get list of partiicpant IDs for a specific sequence type,
+        Get list of participant IDs for a specific sequence type,
         useful for synchronisation seqr projects
         """
         (
@@ -162,106 +151,30 @@ class SequencingGroupLayer(BaseLayer):
 
     # region CREATE / MUTATE
 
-    async def create_sequencing_group_from_assays(
-        self, assay_ids: list[int], meta: dict
-    ) -> SequencingGroupInternal:
-        """
-        Create a sequencing group from a list of assays,
-        return an exception if they're not of the same type
-        """
-        if not assay_ids:
-            raise ValueError('Requires assays to create SequencingGroup')
-
-        # let's check the sequences first
-        slayer = AssayTable(self.connection)
-        projects, assays = await slayer.query(
-            AssayFilter(id=GenericFilter(in_=assay_ids))
-        )
-
-        if len(assay_ids) != len(assays):
-            missing_seq_ids = set(assay_ids) - set(s.id for s in assays)
-            raise NotFoundError(f'Some assays were not found: {missing_seq_ids}')
-
-        if not projects:
-            raise ValueError('Sequences were not attached to any project')
-
-        assay_types = set(a.type for a in assays)
-        if not len(assay_types) == 1 and 'sequencing' in assay_types:
-            raise ValueError(
-                f'Assays must be all of type "sequencing", got: {assay_types}'
-            )
-
-        sample_ids = set(s.sample_id for s in assays)
-        sequencing_types = set(s.meta.get('sequencing_type') for s in assays)
-        sequencing_technologies = set(
-            s.meta.get('sequencing_technology') for s in assays
-        )
-        sequencing_platforms = set(s.meta.get('sequencing_platform') for s in assays)
-
-        attributes_to_check = {
-            'type': sequencing_types,
-            'meta.technology': sequencing_technologies,
-            'meta.platform': sequencing_platforms,
-            'meta.sample_id': sample_ids,
-        }
-
-        for attribute, values in attributes_to_check.items():
-            if len(values) > 1:
-                raise ValueError(
-                    f'Cannot create sequencing group from sequences with different {attribute!r}: {values!r}'
-                )
-            first_value = next(iter(values))
-            if first_value is None:
-                raise ValueError(
-                    f'Cannot create sequencing group from sequences with missing {attribute!r}'
-                )
-
-        sequencing_group_id = await self.seqgt.create_sequencing_group(
-            sample_id=next(iter(sample_ids)),
-            type_=next(iter(sequencing_types)),
-            technology=next(iter(sequencing_technologies)),
-            platform=next(iter(sequencing_platforms)),
-            assay_ids=assay_ids,
-            meta=meta,
-        )
-        return SequencingGroupInternal(
-            id=sequencing_group_id,
-            type=next(iter(sequencing_types)),
-            technology=next(iter(sequencing_technologies)),
-            platform=next(iter(sequencing_platforms)),
-            sample_id=next(iter(sample_ids)),
-            meta=meta,
-            assays=assays,
-        )
-
     async def recreate_sequencing_group_with_new_assays(
         self,
         sequencing_group_id: int,
         assays: list[int],
         meta: dict,
-        open_transaction=True,
     ) -> int:
         """
         Change the list of assays in a sequence group:
             - this first archives the existing group,
             - and returns a new sequence group.
         """
-        with_function = (
-            self.connection.connection.transaction if open_transaction else NoOpAenter
-        )
-
         seqgroup = await self.get_sequencing_group_by_id(sequencing_group_id)
-        async with with_function():
+        assert seqgroup.id is not None
+        async with self.connection.transaction():
             await self.archive_sequencing_group(seqgroup.id)
 
             return await self.seqgt.create_sequencing_group(
-                sample_id=seqgroup.sample_id,
-                type_=seqgroup.type,
-                technology=seqgroup.technology,
-                platform=seqgroup.platform,
-                meta={**seqgroup.meta, **meta},
+                sample_id=ensure_nonnone(seqgroup.sample_id),
+                type_=ensure_nonnone(seqgroup.type),
+                technology=ensure_nonnone(seqgroup.technology),
+                platform=ensure_nonnone(seqgroup.platform),
+                meta={**seqgroup.meta, **meta} if seqgroup.meta else meta,
+                external_ids=seqgroup.external_ids,
                 assay_ids=assays,
-                open_transaction=False,
             )
 
     async def archive_sequencing_group(self, sequencing_group_id: int):
@@ -300,7 +213,7 @@ class SequencingGroupLayer(BaseLayer):
         if not isinstance(sequencing_groups, list):
             raise ValueError('Sequencing groups is not a list')
         # first determine if any groups have different sequences
-        slayer = AssayLayer(self.connection)
+        assay_layer = AssayLayer(self.connection)
         assays = []
         for sg in sequencing_groups:
             for assay in sg.assays or []:
@@ -312,30 +225,26 @@ class SequencingGroupLayer(BaseLayer):
                     'Upserting sequencing-groups with assays requires a sample_id to be set for every sequencing-group'
                 )
 
-            await slayer.upsert_assays(assays, open_transaction=False)
+            await assay_layer.upsert_assays(assays)
 
         to_insert = [sg for sg in sequencing_groups if not sg.id]
         to_update = []
         to_replace: list[SequencingGroupUpsertInternal] = []
 
-        sequencing_groups_that_exist = [sg for sg in sequencing_groups if sg.id]
-        if sequencing_groups_that_exist:
-            seq_group_ids = [sg.id for sg in sequencing_groups_that_exist if sg.id]
+        existing_sgs = [sg for sg in sequencing_groups if sg.id]
+        if existing_sgs:
+            seq_group_ids = [sg.id for sg in existing_sgs if sg.id]
             sequence_to_group = await self.seqgt.get_assay_ids_by_sequencing_group_ids(
                 seq_group_ids
             )
 
-            for sg in sequencing_groups_that_exist:
+            for sg in existing_sgs:
                 if not sg.assays:
                     # treat it as an update
                     to_update.append(sg)
                     continue
 
-                # if we need to insert any assays, then the group will have to change
-                if any(not sq.id for sq in sg.assays):
-                    to_replace.append(sg)
-                    continue
-
+                assert sg.id is not None
                 existing_sequences = set(sequence_to_group.get(int(sg.id), []))
                 new_assay_ids = set(sq.id for sq in sg.assays)
                 if new_assay_ids == existing_sequences:
@@ -347,15 +256,15 @@ class SequencingGroupLayer(BaseLayer):
         # but we're inside a transaction, so it's not actually committing anything
         # so should be quick to "write" in serial
         for sg in to_insert:
-            assay_ids = [a.id for a in sg.assays] if sg.assays else []
+            assay_ids = [ensure_nonnone(a.id) for a in sg.assays] if sg.assays else []
             sg.id = await self.seqgt.create_sequencing_group(
-                sample_id=sg.sample_id,
-                type_=sg.type,
-                technology=sg.technology,
-                platform=sg.platform,
+                sample_id=ensure_nonnone(sg.sample_id),
+                type_=ensure_nonnone(sg.type),
+                technology=ensure_nonnone(sg.technology),
+                platform=ensure_nonnone(sg.platform),
                 meta=sg.meta,
+                external_ids=sg.external_ids,
                 assay_ids=assay_ids,
-                open_transaction=False,
             )
 
         for sg in to_update:
@@ -364,11 +273,11 @@ class SequencingGroupLayer(BaseLayer):
             )
 
         for sg in to_replace:
-            await self.recreate_sequencing_group_with_new_assays(
-                sequencing_group_id=int(sg.id),
-                assays=[s.id for s in sg.assays],
-                open_transaction=False,
-                meta=sg.meta,
+            # Recreate the sequencing group with the new assays in the DB
+            sg.id = await self.recreate_sequencing_group_with_new_assays(
+                sequencing_group_id=int(ensure_nonnone(sg.id)),
+                assays=[ensure_nonnone(a.id) for a in sg.assays] if sg.assays else [],
+                meta=sg.meta or {},
             )
 
         return sequencing_groups

@@ -1,10 +1,10 @@
 from db.python.layers.base import BaseLayer, Connection
 from db.python.tables.assay import AssayFilter, AssayTable
 from db.python.tables.sample import SampleTable
-from db.python.utils import NoOpAenter
 from models.models.assay import AssayInternal, AssayUpsertInternal
 from models.models.project import (
     FullWriteAccessRoles,
+    ProjectId,
     ReadAccessRoles,
 )
 
@@ -18,7 +18,7 @@ class AssayLayer(BaseLayer):
         self.sampt = SampleTable(connection)
 
     # GET
-    async def query(self, filter_: AssayFilter = None):
+    async def query(self, filter_: AssayFilter):
         """Query for samples"""
 
         projects, assays = await self.seqt.query(filter_)
@@ -43,7 +43,7 @@ class AssayLayer(BaseLayer):
         return assay
 
     async def get_assay_by_external_id(
-        self, external_assay_id: str, project: int = None
+        self, external_assay_id: str, project: ProjectId | None = None
     ):
         """
         Get assay from an external ID you must have a project specified on the
@@ -78,9 +78,7 @@ class AssayLayer(BaseLayer):
 
     # region UPSERTs
 
-    async def upsert_assay(
-        self, assay: AssayUpsertInternal, open_transaction=True
-    ) -> AssayUpsertInternal:
+    async def upsert_assay(self, assay: AssayUpsertInternal) -> AssayUpsertInternal:
         """Upsert a single assay"""
 
         if not assay.id:
@@ -99,8 +97,8 @@ class AssayLayer(BaseLayer):
                 sample_id=assay.sample_id,
                 assay_type=assay.type,
                 meta=assay.meta,
-                external_ids=assay.external_ids,
-                open_transaction=open_transaction,
+                external_ids=assay.external_ids,  # type: ignore
+                project=list(project_ids)[0],
             )
             assay.id = seq_id
         else:
@@ -117,18 +115,16 @@ class AssayLayer(BaseLayer):
                 assay_type=assay.type,
                 sample_id=assay.sample_id,
                 external_ids=assay.external_ids,
-                open_transaction=open_transaction,
+                project=list(project_ids)[0],
             )
         return assay
 
     async def upsert_assays(
-        self,
-        assays: list[AssayUpsertInternal],
-        open_transaction=True,
+        self, assays: list[AssayUpsertInternal]
     ) -> list[AssayUpsertInternal]:
         """Upsert multiple sequences to the given sample (sid)"""
 
-        sample_ids = set(s.sample_id for s in assays)
+        sample_ids = set(s.sample_id for s in assays if s.sample_id is not None)
         st = SampleTable(self.connection)
         project_ids = await st.get_project_ids_for_sample_ids(list(sample_ids))
 
@@ -136,12 +132,9 @@ class AssayLayer(BaseLayer):
             project_ids, allowed_roles=FullWriteAccessRoles
         )
 
-        with_function = (
-            self.connection.connection.transaction if open_transaction else NoOpAenter
-        )
-        async with with_function():
+        async with self.connection.transaction():
             for a in assays:
-                await self.upsert_assay(a, open_transaction=False)
+                await self.upsert_assay(a)
 
         return assays
 

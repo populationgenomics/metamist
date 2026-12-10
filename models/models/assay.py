@@ -1,6 +1,7 @@
+from collections.abc import Mapping
 from typing import Any
 
-from models.base import OpenApiGenNoneType, SMBase, parse_sql_dict
+from models.base import OpenApiGenNoneType, SMBase
 from models.utils.sample_id_format import sample_id_format, sample_id_transform_to_raw
 
 
@@ -24,14 +25,6 @@ class AssayInternal(SMBase):  # noqa: PLW1641
             return self.id == other.id
         return False
 
-    @staticmethod
-    def from_db(d: dict):
-        """Take DB mapping object, and return SampleSequencing"""
-        meta = parse_sql_dict(d.pop('meta', None))
-        external_ids = parse_sql_dict(d.pop('external_ids', None)) or {}
-
-        return AssayInternal(meta=meta, external_ids=external_ids, **d)
-
     def to_external(self):
         """Convert to transport model"""
         return Assay(
@@ -39,7 +32,7 @@ class AssayInternal(SMBase):  # noqa: PLW1641
             type=self.type,
             external_ids=self.external_ids or {},
             sample_id=sample_id_format(self.sample_id),
-            meta=self.meta,
+            meta=self.meta or {},
         )
 
 
@@ -48,7 +41,7 @@ class AssayUpsertInternal(SMBase):
 
     id: AssayId | None = None
     type: str | None = None
-    external_ids: dict[str, str | None] | None = None
+    external_ids: Mapping[str, str | None] | None = None
     sample_id: int | None = None
     meta: dict | None = None
 
@@ -57,7 +50,7 @@ class AssayUpsertInternal(SMBase):
         return AssayUpsert(
             id=self.id,
             type=self.type,
-            external_ids=self.external_ids,
+            external_ids=self.external_ids,  # type: ignore
             sample_id=sample_id_format(self.sample_id) if self.sample_id else None,
             meta=self.meta,
         )
@@ -88,7 +81,7 @@ class AssayUpsert(SMBase):
 
     id: int | OpenApiGenNoneType = None
     type: str | OpenApiGenNoneType = None
-    external_ids: dict[str, str] | OpenApiGenNoneType = None
+    external_ids: dict[str, str | OpenApiGenNoneType] | OpenApiGenNoneType = None
     sample_id: str | OpenApiGenNoneType = None
     meta: dict[str, Any] | OpenApiGenNoneType = None
 
@@ -105,6 +98,6 @@ class AssayUpsert(SMBase):
             id=self.id,  # type: ignore
             type=self.type,  # type: ignore
             external_ids=self.external_ids,  # type: ignore
-            sample_id=_sample_id,  # type: ignore
+            sample_id=_sample_id,
             meta=self.meta,  # type: ignore
         )
