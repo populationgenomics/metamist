@@ -298,11 +298,12 @@ class SampleTable(DbBase):
         audit_log_id = await self.audit_log_id()
         meta_value = Jsonb(meta or {})
         project_value = project or self.project_id
+        status = 'active' if active else 'archived'
 
         _query = t"""
-            INSERT INTO sample (participant_id, meta, type, active,
+            INSERT INTO sample (participant_id, meta, type, active, status,
                 audit_log_id, sample_parent_id, sample_root_id, project)
-            VALUES ({participant_id}, {meta_value}, {sample_type}, {active},
+            VALUES ({participant_id}, {meta_value}, {sample_type}, {active}, {status},
                 {audit_log_id}, {sample_parent_id}, {sample_root_id}, {project_value})
             RETURNING id;
         """
@@ -431,6 +432,9 @@ class SampleTable(DbBase):
             t"meta = json_merge_patch(COALESCE(meta, '{{}}'::jsonb), {meta_value})"
         ) if meta else None
         fields.append(t'active = {active}') if active is not None else None
+        if active is not None:
+            status_value = 'active' if active else 'archived'
+            fields.append(t'status = {status_value}')
         fields.append(
             t'sample_parent_id = {sample_parent_id}'
         ) if sample_parent_id is not None else None
