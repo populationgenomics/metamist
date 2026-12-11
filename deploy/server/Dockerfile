@@ -1,4 +1,4 @@
-FROM python:3.14-slim
+FROM python:3.15-slim
 COPY --from=ghcr.io/astral-sh/uv:0.10.6 /uv /uvx /bin/
 
 ARG SM_ENVIRONMENT
