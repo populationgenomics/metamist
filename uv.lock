@@ -1136,11 +1136,11 @@ requests = [
 
 [[package]]
 name = "graphql-core"
-version = "3.2.10"
+version = "3.2.12"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/b3/a5/c8f043d53079445213bdccb7bac27d086baab5294a3b51d06840370bd907/graphql_core-3.2.10.tar.gz", hash = "sha256:175f909aa876b2eeea4acffc5a6215f6588a32e1e07550e10f68423c5bd9052f", size = 524319, upload-time = "2026-06-05T12:02:17.032Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/11/7f/671c1046fe72ba5b62be2de3979ea9e61cb3dba8f1edfb880b811f8bdf8b/graphql_core-3.2.12.tar.gz", hash = "sha256:4579094d5fc8a1a59555a9b18e51b320779d9bbc63e2302c519af0c4919d9543", size = 531478, upload-time = "2026-08-27T20:25:48.607Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/08/76/d034eeb3f3b0e4a4d8b65d941ec075551640569c5a76af6e306085a4ebc2/graphql_core-3.2.10-py3-none-any.whl", hash = "sha256:ebc5e7e3b552d58ffa7979d650937cf2393ff529b87c88a87b81d83634b189a0", size = 213237, upload-time = "2026-06-05T12:02:15.421Z" },
+    { url = "https://files.pythonhosted.org/packages/4e/b6/304c572e79b9e82982dbd5091e26a89f5018e565868091d804c2142f6ba5/graphql_core-3.2.12-py3-none-any.whl", hash = "sha256:3d8f104532070485e13caa4092c1e71cda2ba6cffd96e98f285111ee10ed1e51", size = 216042, upload-time = "2026-08-27T20:25:47.234Z" },
 ]
 
 [[package]]
@@ -1567,7 +1567,7 @@ requires-dist = [
     { name = "google-cloud-pubsub", specifier = "~=2.44" },
     { name = "google-cloud-storage", specifier = "~=3.17" },
     { name = "gql", extras = ["aiohttp", "requests"], specifier = "~=4.0" },
-    { name = "graphql-core", specifier = "<3.2.11" },
+    { name = "graphql-core", specifier = "<3.2.13" },
     { name = "psycopg", extras = ["binary"], specifier = "~=3.3" },
     { name = "psycopg-pool", specifier = "~=3.3" },
     { name = "pyarrow", specifier = "~=23.0" },
