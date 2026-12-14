@@ -1131,7 +1131,7 @@ wheels = [
 
 [[package]]
 name = "metamist"
-version = "8.1.0"
+version = "8.2.0"
 source = { editable = "." }
 dependencies = [
     { name = "backoff" },
