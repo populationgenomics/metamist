@@ -1,5 +1,5 @@
 # Dockerfile for Cloud Run migration job using dbmate
-FROM python:3.12-slim
+FROM python:3.15-slim
 
 COPY --from=ghcr.io/amacneil/dbmate:2 /usr/local/bin/dbmate /usr/local/bin/dbmate
 
