@@ -90,16 +90,19 @@ def download_migrations_from_github(
 
 
 def run_dbmate(database_url: str, *args: str) -> subprocess.CompletedProcess[str]:
-    """Execute a dbmate command"""
+    """Execute a dbmate command
+
+    The database URL is passed via the env rather than args so that it isn't
+    included in subprocess logs
+    """
     cmd = [
         'dbmate',
-        '--url',
-        database_url,
         '--migrations-dir',
         str(MIGRATIONS_DIR),
         *args,
     ]
-    return subprocess.run(cmd, capture_output=True, text=True, check=True)
+    env = {**os.environ, 'DATABASE_URL': database_url}
+    return subprocess.run(cmd, capture_output=True, text=True, check=True, env=env)
 
 
 def run_migrations(
