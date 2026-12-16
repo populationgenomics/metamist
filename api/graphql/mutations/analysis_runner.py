@@ -4,13 +4,16 @@ import datetime
 from typing import TYPE_CHECKING, Annotated
 
 import strawberry
+from graphql import GraphQLError
 from strawberry.scalars import JSON
 from strawberry.types import Info
 
 from api.graphql.loaders import GraphQLContext
+from api.utils.exceptions import GRAPHQL_CONFLICT_CODE
 from db.python.filters import GenericFilter
 from db.python.layers.analysis_runner import AnalysisRunnerLayer
 from db.python.tables.analysis_runner import AnalysisRunnerFilter
+from db.python.utils import ConflictError
 from models.base import NOT_SET
 from models.models.analysis_runner import (
     AnalysisRunnerInternal,
@@ -74,28 +77,33 @@ class AnalysisRunnerMutations:
             )
             alayer = AnalysisRunnerLayer(connection)
 
-            analysis_id = await alayer.insert_analysis_runner_entry(
-                AnalysisRunnerInternal(
-                    ar_guid=analysis_runner.ar_guid,
-                    timestamp=datetime.datetime.now(),
-                    access_level=analysis_runner.access_level,
-                    repository=analysis_runner.repository,
-                    commit=analysis_runner.commit,
-                    script=analysis_runner.script,
-                    description=analysis_runner.description,
-                    driver_image=analysis_runner.driver_image,
-                    config_path=analysis_runner.config_path,
-                    cwd=analysis_runner.cwd,
-                    environment=analysis_runner.environment,
-                    hail_version=analysis_runner.hail_version,
-                    batch_url=analysis_runner.batch_url,
-                    submitting_user=analysis_runner.submitting_user,
-                    meta=analysis_runner.meta,  # type: ignore [arg-type]
-                    project=target_project.id,
-                    audit_log_id=None,
-                    output_path=analysis_runner.output_path,
+            try:
+                analysis_id = await alayer.insert_analysis_runner_entry(
+                    AnalysisRunnerInternal(
+                        ar_guid=analysis_runner.ar_guid,
+                        timestamp=datetime.datetime.now(),
+                        access_level=analysis_runner.access_level,
+                        repository=analysis_runner.repository,
+                        commit=analysis_runner.commit,
+                        script=analysis_runner.script,
+                        description=analysis_runner.description,
+                        driver_image=analysis_runner.driver_image,
+                        config_path=analysis_runner.config_path,
+                        cwd=analysis_runner.cwd,
+                        environment=analysis_runner.environment,
+                        hail_version=analysis_runner.hail_version,
+                        batch_url=analysis_runner.batch_url,
+                        submitting_user=analysis_runner.submitting_user,
+                        meta=analysis_runner.meta,  # type: ignore [arg-type]
+                        project=target_project.id,
+                        audit_log_id=None,
+                        output_path=analysis_runner.output_path,
+                    )
                 )
-            )
+            except ConflictError as e:
+                raise GraphQLError(
+                    str(e), extensions={'code': GRAPHQL_CONFLICT_CODE}
+                ) from e
 
             return analysis_id
 

@@ -2,6 +2,7 @@ import datetime
 
 import pytest
 
+from api.utils.exceptions import GRAPHQL_CONFLICT_CODE
 from db.python.connect import Connection
 from db.python.filters import GenericFilter
 from db.python.layers.analysis_runner import AnalysisRunnerLayer
@@ -391,6 +392,37 @@ class TestAnalysisRunner:
         )
         assert len(result) == 1
         assert result[0].config_path is None
+
+    @pytest.mark.project_roles(['writer'])
+    @pytest.mark.asyncio
+    async def test_graphql_create_duplicate_returns_conflict_code(
+        self, graphql_query: GraphQLQueryFunction
+    ) -> None:
+        """Test a duplicate createAnalysisRunnerLog Mutation returns a CONFLICT error code"""
+        ar_entry = self.get_test_analysis('<ar-guid>')
+        await self.al.insert_analysis_runner_entry(ar_entry)
+
+        analysis_runner = {
+            'arGuid': '<ar-guid>',
+            'accessLevel': 'test',
+            'repository': 'repository',
+            'commit': 'commit',
+            'script': 'script',
+            'description': 'description',
+            'driverImage': 'driver_image',
+            'environment': 'gcp',
+            'batchUrl': 'batch_url',
+            'submittingUser': 'submitting_user',
+            'meta': {},
+            'outputPath': 'output_path',
+        }
+        result = await graphql_query(
+            CREATE_MUTATION,
+            {'project': self.project_name, 'analysisRunner': analysis_runner},
+        )
+
+        (error,) = result['errors']
+        assert error['extensions'] == {'code': GRAPHQL_CONFLICT_CODE}
 
     @pytest.mark.asyncio
     async def test_graphql_meta_filter(
