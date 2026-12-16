@@ -32,9 +32,9 @@ from db.python.layers import (
     AssayLayer,
     CohortLayer,
     FamilyLayer,
+    ParticipantLayer,
     SampleLayer,
     SequencingGroupLayer,
-    ParticipantLayer,
 )
 from db.python.tables.analysis import AnalysisFilter
 from db.python.tables.analysis_runner import AnalysisRunnerFilter
@@ -500,7 +500,9 @@ class GraphQLProject:
                     participant_id=participant_id.to_internal_filter()
                     if participant_id
                     else None,
-                    sample_id=sample_id.to_internal_filter_mapped(sample_id_transform_to_raw)
+                    sample_id=sample_id.to_internal_filter_mapped(
+                        sample_id_transform_to_raw
+                    )
                     if sample_id
                     else None,
                     meta=graphql_meta_filter_to_internal_filter(meta),
