@@ -80,6 +80,7 @@ async def create_cohort_from_criteria(
         ),
         template_id=template_id_raw,
         exclude_ineligible_sg_ids_internal=exclude_ineligible_sg_ids_internal,
+        meta=cohort_spec.meta,
     )
 
     return cohort_output.to_external()

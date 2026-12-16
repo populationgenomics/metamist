@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Annotated
+from typing import TYPE_CHECKING, Annotated, cast
 
 import strawberry
+from strawberry.scalars import JSON
 from strawberry.types import Info
 
 from api.graphql.loaders import GraphQLContext
@@ -50,6 +51,7 @@ class CohortBodyInput:
     name: str
     description: str
     template_id: str | None = None
+    meta: JSON | None = None
 
 
 @strawberry.input
@@ -69,6 +71,7 @@ class CohortUpdateBodyInput:
     name: str | None = None
     description: str | None = None
     status: CohortUpdateStatus | None = None
+    meta: JSON | None = None
 
 
 @strawberry.type
@@ -135,6 +138,7 @@ class CohortMutations:
             ),
             template_id=template_id_raw,
             exclude_ineligible_sg_ids_internal=exclude_ineligible_sg_ids_internal,
+            meta=cohort_spec.meta,  # type: ignore [arg-type]
         )
         if dry_run:
             return CreatedGraphQLCohort.from_internal_to_dry_run(
@@ -145,6 +149,7 @@ class CohortMutations:
                     author=connection.author,
                     project_id=target_project.id,
                     status=CohortStatus.active,
+                    meta=cast(JSON, cohort_spec.meta or {}),
                 ),
                 excluded_ineligible_sg_ids_internal=cohort_output.excluded_ineligible_sg_ids_internal,
             )
@@ -224,7 +229,7 @@ class CohortMutations:
         cohort: CohortUpdateBodyInput,
         info: Info[GraphQLContext, CohortMutations],
     ) -> Annotated[GraphQLCohort, strawberry.lazy('api.graphql.schema')]:
-        """Support updating name, description and status of a Cohort"""
+        """Support updating name, description, status and meta of a Cohort"""
 
         from api.graphql.schema import GraphQLCohort  # noqa: PLC0415
 
@@ -237,6 +242,7 @@ class CohortMutations:
                     name=cohort.name,
                     description=cohort.description,
                     status=cohort.status,
+                    meta=cohort.meta,  # type: ignore [arg-type]
                 ),
                 cohort_id_raw,
             )
