@@ -1,0 +1,86 @@
+# Dependabot config.
+#
+# Security updates are bundled into one PR per ecosystem.
+# see: https://docs.github.com/en/code-security/concepts/supply-chain-security/dependabot-security-updates#about-grouped-security-updates
+# Routine version updates are bundled into one minor/patch PR
+# and one major PR per ecosystem.
+
+version: 2
+
+updates:
+  - package-ecosystem: "uv"
+    directories:
+      - "/"
+      - "/packages/metamist"
+    schedule:
+      interval: "weekly"
+    groups:
+      uv-security:
+        applies-to: security-updates
+        patterns: ["*"]
+      uv-minor-patch:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+      uv-major:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: ["major"]
+
+  - package-ecosystem: "pip"
+    directories:
+      - "/etl/extract"
+      - "/etl/load"
+      - "/etl/notification"
+      - "/update_sample_status"
+      - "/metamist_infrastructure"
+    schedule:
+      interval: "weekly"
+    groups:
+      pip-security:
+        applies-to: security-updates
+        patterns: ["*"]
+      pip-minor-patch:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+      pip-major:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: ["major"]
+
+  - package-ecosystem: "npm"
+    directory: "/web"
+    schedule:
+      interval: "weekly"
+    groups:
+      npm-security:
+        applies-to: security-updates
+        patterns: ["*"]
+      npm-minor-patch:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+      npm-major:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: ["major"]
+
+  - package-ecosystem: "docker"
+    directories:
+      - "/db"
+      - "/deploy/migrations"
+      - "/deploy/server"
+    schedule:
+      interval: "weekly"
+    groups:
+      docker:
+        patterns: ["*"]
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      github-actions:
+        patterns: ["*"]

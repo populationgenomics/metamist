@@ -18,10 +18,13 @@ RUN groupadd -r appuser && useradd -r -g appuser -d /home/appuser -m -s /bin/bas
 # Set the working directory
 WORKDIR /app/metamist/
 
+# cpg-utils depends on the metamist client, which uv resolves to the local
+# packages/metamist path. This breaks the uv install as the local packages/metamist
+# folder isn't copied in. The server doesn't use the metamist pkg, so skip installing it.
 RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=bind,source=uv.lock,target=uv.lock \
     --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
-    uv sync --frozen --no-dev --no-install-project
+    uv sync --frozen --no-dev --no-install-project --no-install-package metamist
 
 # Copy the application code
 COPY api api

@@ -1,3 +1,5 @@
+from typing import Any
+
 from db.python.connect import Connection
 from db.python.filters import GenericFilter
 from db.python.layers.base import BaseLayer
@@ -173,6 +175,7 @@ class CohortLayer(BaseLayer):
         cohort_criteria: CohortCriteriaInternal | None = None,
         template_id: int | None = None,
         exclude_ineligible_sg_ids_internal: bool = False,
+        meta: dict[str, Any] | None = None,
     ) -> NewCohortInternal:
         """
         Create a new cohort from the given parameters. Returns the newly created cohort_id.
@@ -309,6 +312,7 @@ class CohortLayer(BaseLayer):
             sequencing_group_ids=sg_ids,
             description=description,
             template_id=template_id,
+            meta=meta,
         )
 
         new_cohort.excluded_ineligible_sg_ids_internal = (
@@ -349,4 +353,5 @@ class CohortLayer(BaseLayer):
             name=cohort_update_body.name,
             description=cohort_update_body.description,
             status=cohort_update_body.status,
+            meta=cohort_update_body.meta,
         )
