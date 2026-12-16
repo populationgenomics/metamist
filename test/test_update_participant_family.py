@@ -11,7 +11,6 @@ class TestParticipantFamily:
     """Test moving a participant from one family to another and then back"""
 
     @pytest.fixture(autouse=True)
-    @pytest.mark.project_roles(['writer'])
     async def set_up(self, connection_with_project: Connection) -> None:
         fl = FamilyLayer(connection_with_project)
 

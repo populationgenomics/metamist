@@ -20,21 +20,21 @@ jobs:
       run:
         shell: bash -eo pipefail -l {0}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7.1.0
         with:
           python-version: '3.14'
 
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v6.3.0
         with:
           distribution: 'temurin' # See 'Supported distributions' for available options
           java-version: '17'
 
       - name: Install uv
-        uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e #v6.8.0
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           activate-environment: true
           enable-cache: false
@@ -55,19 +55,19 @@ jobs:
           echo "rc=$rc" >> $GITHUB_OUTPUT
 
       - name: 'Upload coverage report'
-        uses: codecov/codecov-action@v4
+        uses: codecov/codecov-action@v7.1.1
         with:
           files: ./coverage.xml
           token: ${{ secrets.CODECOV_TOKEN }}
 
       - name: 'Save coverage report as an Artifact'
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: coverage-report
           path: ./coverage.xml
 
       - name: 'Save execution report as an Artifact'
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: execution-report
           path: ./test-execution.xml
@@ -88,7 +88,7 @@ jobs:
 
       - name: Fail if unit tests are not passing
         if: ${{ steps.runtests.outputs.rc != 0}}
-        uses: actions/github-script@v8
+        uses: actions/github-script@v9.0.0
         env:
           rc: ${{ steps.runtests.outputs.rc }}
         with:
@@ -97,7 +97,7 @@ jobs:
 
       - name: Fail if web build fails
         if: ${{ steps.buildweb.outputs.web_rc != 0}}
-        uses: actions/github-script@v8
+        uses: actions/github-script@v9.0.0
         env:
           web_rc: ${{ steps.buildweb.outputs.web_rc }}
         with:
