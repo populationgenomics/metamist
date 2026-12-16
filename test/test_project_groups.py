@@ -216,6 +216,36 @@ class TestProjectAccess:
         assert pid == my_projects[0].id
 
     @pytest.mark.asyncio
+    @pytest.mark.admin_groups([GROUP_NAME_PROJECT_CREATORS, GROUP_NAME_MEMBERS_ADMIN])
+    async def test_data_manager_role_round_trips_through_project_member_table(
+        self,
+        connection: Connection,
+    ) -> None:
+        """
+        Test that the data_manager role can be assigned to a user and read back.
+        """
+        pttable = ProjectPermissionsTable(connection)
+        g = str(uuid.uuid4())
+
+        pid = await pttable.create_project(g, g, TEST_USER)
+
+        project_id_map, _ = await pttable.get_projects_accessible_by_user(
+            user=TEST_USER
+        )
+        project = project_id_map[pid]
+
+        await pttable.set_project_members(
+            project=project,
+            members=[ProjectMemberUpdate(member=TEST_USER, roles=['data_manager'])],
+        )
+
+        await connection.refresh_projects()
+
+        my_projects = connection.projects_with_role({ProjectMemberRole.data_manager})
+        assert len(my_projects) == 1
+        assert my_projects[0].id == pid
+
+    @pytest.mark.asyncio
     @pytest.mark.admin_groups([GROUP_NAME_PROJECT_CREATORS])
     async def test_delete_project_data(
         self,

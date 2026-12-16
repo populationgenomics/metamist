@@ -12,6 +12,7 @@ ProjectMemberRole = StrEnum(
         'reader',
         'contributor',
         'writer',
+        'data_manager',
         'project_admin',
         'project_member_admin',
     ],
@@ -23,10 +24,15 @@ ReadAccessRoles = {
     ProjectMemberRole.reader,
     ProjectMemberRole.contributor,
     ProjectMemberRole.writer,
+    ProjectMemberRole.data_manager,
 }
 
-# Only write has full write access
-FullWriteAccessRoles = {ProjectMemberRole.writer}
+# Full write access roles include writer and data_manager
+FullWriteAccessRoles = {ProjectMemberRole.writer, ProjectMemberRole.data_manager}
+
+# Data manager role gates specific entity status update actions
+DataManagerRoles = {ProjectMemberRole.data_manager}
+
 project_member_role_names = [r.name for r in ProjectMemberRole]
 
 
