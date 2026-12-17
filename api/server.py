@@ -46,11 +46,11 @@ CONTENT_SECURITY_POLICY = '; '.join(
         "script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'",
         "worker-src 'self'",
         # 'unsafe-inline' styles is needed by emotion (MUI) and semantic-ui-react.
-        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com", # allow loading Raleway + Lato fonts
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",  # allow loading Raleway + Lato fonts
         "font-src 'self' data: https://fonts.gstatic.com",
-        "img-src 'self' data: blob: https://codecov.io", # coverage badge on the docs home page
-        "connect-src 'self' https://extensions.duckdb.org", # duckdb autoloads the parquet extension at runtime
-        'frame-src https://docs.google.com', # slides on the billing home page
+        "img-src 'self' data: blob: https://codecov.io",  # coverage badge on the docs home page
+        "connect-src 'self' https://extensions.duckdb.org",  # duckdb autoloads the parquet extension at runtime
+        'frame-src https://docs.google.com',  # slides on the billing home page
         "manifest-src 'self'",
         "object-src 'none'",
         "base-uri 'self'",
