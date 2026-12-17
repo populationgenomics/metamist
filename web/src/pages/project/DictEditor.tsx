@@ -3,6 +3,7 @@ import * as yaml from 'js-yaml'
 import * as React from 'react'
 import { Button } from 'semantic-ui-react'
 import { ThemeContext } from '../../shared/components/ThemeProvider'
+import '../../shared/utilities/monacoSetup'
 
 type InputValue = null | string | number | boolean | InputValue[] | { [key: string]: InputValue }
 export type DictEditorInput = { [key: string]: InputValue } | string
