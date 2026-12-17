@@ -1,4 +1,8 @@
 import * as duckdb from '@duckdb/duckdb-wasm'
+import duckdbWorkerEh from '@duckdb/duckdb-wasm/dist/duckdb-browser-eh.worker.js?url'
+import duckdbWorkerMvp from '@duckdb/duckdb-wasm/dist/duckdb-browser-mvp.worker.js?url'
+import duckdbWasmEh from '@duckdb/duckdb-wasm/dist/duckdb-eh.wasm?url'
+import duckdbWasmMvp from '@duckdb/duckdb-wasm/dist/duckdb-mvp.wasm?url'
 import { Table, TypeMap } from 'apache-arrow'
 import { AxiosResponse } from 'axios'
 import { useEffect, useState } from 'react'
@@ -75,9 +79,12 @@ const TABLES: Record<string, (project: string) => Promise<Uint8Array | void>> = 
 
 // The below code handles the duckdb-wasm setup,
 // @see here for details: https://duckdb.org/docs/api/wasm/instantiation
-// This used the jsdeliver method as the wasm files are >32MB which is above
-// the limit of response size for a cloud run function.
-const JSDELIVR_BUNDLES = duckdb.getJsDelivrBundles()
+// The bundles are served from our own origin (vite emits them as assets), the
+// wasm files are >32MB which is fine now that cloud run is serving over http2.
+const DUCKDB_BUNDLES: duckdb.DuckDBBundles = {
+    mvp: { mainModule: duckdbWasmMvp, mainWorker: duckdbWorkerMvp },
+    eh: { mainModule: duckdbWasmEh, mainWorker: duckdbWorkerEh },
+}
 
 let databaseProject: string | null = null
 let dbFuture: Promise<duckdb.AsyncDuckDB> | null = null
@@ -85,19 +92,13 @@ let buildTablesFuture: Promise<TableSetupStatus[]> | null = null
 
 async function initializeDatabase() {
     // Select a bundle based on browser checks
-    const bundle = await duckdb.selectBundle(JSDELIVR_BUNDLES)
-
-    const worker_url = URL.createObjectURL(
-        new Blob([`importScripts("${bundle.mainWorker!}");`], { type: 'text/javascript' })
-    )
+    const bundle = await duckdb.selectBundle(DUCKDB_BUNDLES)
 
     // Instantiate the asynchronus version of DuckDB-wasm
-    const worker = new Worker(worker_url)
+    const worker = new Worker(bundle.mainWorker!)
     const logger = new duckdb.VoidLogger()
     const db = new duckdb.AsyncDuckDB(logger, worker)
     await db.instantiate(bundle.mainModule, bundle.pthreadWorker)
-
-    URL.revokeObjectURL(worker_url)
 
     await db.open({
         path: ':memory:',
