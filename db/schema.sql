@@ -84,6 +84,7 @@ CREATE TYPE main.comment_status AS ENUM (
 CREATE TYPE main.project_member_role AS ENUM (
     'reader',
     'writer',
+    'data_manager',
     'contributor',
     'project_admin',
     'project_member_admin'
