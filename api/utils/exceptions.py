@@ -1,6 +1,9 @@
 from db.python.utils import ConflictError, Forbidden, NotFoundError
 
 
+GRAPHQL_CONFLICT_CODE = 'CONFLICT'
+
+
 def determine_code_from_error(e):
     """From error / exception, determine appropriate http code"""
     if isinstance(e, NotFoundError):
