@@ -1,3 +1,6 @@
+// bootstrap must be the first stylesheet, so that all other styles take precedence
+import 'bootstrap/dist/css/bootstrap.min.css'
+
 import { ApolloClient, ApolloProvider, createHttpLink, InMemoryCache } from '@apollo/client'
 import React from 'react'
 import ReactDOM from 'react-dom'
