@@ -34,7 +34,7 @@ dependencies = [
     #
     # @TODO update the client so it doesn't need the introspection query by default
     # to reduce coupling between server and client graphql versions
-    "graphql-core<3.2.11",
+    "graphql-core<3.2.13",
     "psycopg[binary]~=3.3",
     "psycopg-pool~=3.3",
     "pytest~=9.2",
