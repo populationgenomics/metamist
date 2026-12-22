@@ -397,9 +397,9 @@ class SequencingGroupTable(DbBase):
         audit_log_id = await self.audit_log_id()
         _sq_insert_query = t"""
         INSERT INTO sequencing_group
-            (sample_id, type, technology, platform, meta, audit_log_id, archived)
+            (sample_id, type, technology, platform, meta, audit_log_id, archived, status)
         VALUES
-            ({sample_id}, {values['type']}, {values['technology']}, {values['platform']}, {values['meta']}, {audit_log_id}, false)
+            ({sample_id}, {values['type']}, {values['technology']}, {values['platform']}, {values['meta']}, {audit_log_id}, false, 'active')
         RETURNING id;
         """
 
@@ -490,7 +490,7 @@ class SequencingGroupTable(DbBase):
 
         _query = t"""
         UPDATE sequencing_group
-        SET archived = true, audit_log_id = {audit_log_id}
+        SET archived = true, status = 'archived', audit_log_id = {audit_log_id}
         WHERE id = ANY({sequencing_group_ids});
         """
         # do this so we can reuse the sequencing_group_ids
