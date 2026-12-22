@@ -78,6 +78,19 @@ CREATE TYPE main.comment_status AS ENUM (
 
 
 --
+-- Name: entity_status; Type: TYPE; Schema: main; Owner: -
+--
+
+CREATE TYPE main.entity_status AS ENUM (
+    'active',
+    'archived',
+    'on_hold',
+    'quarantined',
+    'deleted'
+);
+
+
+--
 -- Name: project_member_role; Type: TYPE; Schema: main; Owner: -
 --
 
@@ -270,7 +283,8 @@ CREATE TABLE history.assay_history (
     meta jsonb,
     author text,
     audit_log_id integer,
-    sys_period tstzrange CONSTRAINT assay_sys_period_not_null NOT NULL
+    sys_period tstzrange CONSTRAINT assay_sys_period_not_null NOT NULL,
+    status main.entity_status DEFAULT 'active'::main.entity_status NOT NULL
 );
 
 
@@ -372,7 +386,8 @@ CREATE TABLE history.family_history (
     author text,
     meta jsonb,
     audit_log_id integer,
-    sys_period tstzrange CONSTRAINT family_sys_period_not_null NOT NULL
+    sys_period tstzrange CONSTRAINT family_sys_period_not_null NOT NULL,
+    status main.entity_status DEFAULT 'active'::main.entity_status NOT NULL
 );
 
 
@@ -479,7 +494,8 @@ CREATE TABLE history.participant_history (
     karyotype text,
     meta jsonb,
     audit_log_id integer,
-    sys_period tstzrange CONSTRAINT participant_sys_period_not_null NOT NULL
+    sys_period tstzrange CONSTRAINT participant_sys_period_not_null NOT NULL,
+    status main.entity_status DEFAULT 'active'::main.entity_status NOT NULL
 );
 
 
@@ -580,7 +596,8 @@ CREATE TABLE history.sample_history (
     sample_parent_id integer,
     author text,
     audit_log_id integer,
-    sys_period tstzrange CONSTRAINT sample_sys_period_not_null NOT NULL
+    sys_period tstzrange CONSTRAINT sample_sys_period_not_null NOT NULL,
+    status main.entity_status NOT NULL
 );
 
 
@@ -639,7 +656,8 @@ CREATE TABLE history.sequencing_group_history (
     archived boolean,
     author text,
     audit_log_id integer,
-    sys_period tstzrange CONSTRAINT sequencing_group_sys_period_not_null NOT NULL
+    sys_period tstzrange CONSTRAINT sequencing_group_sys_period_not_null NOT NULL,
+    status main.entity_status NOT NULL
 );
 
 
@@ -765,7 +783,8 @@ CREATE TABLE main.assay (
     meta jsonb DEFAULT '{}'::jsonb,
     author text,
     audit_log_id integer,
-    sys_period tstzrange NOT NULL
+    sys_period tstzrange NOT NULL,
+    status main.entity_status DEFAULT 'active'::main.entity_status NOT NULL
 );
 
 
@@ -971,7 +990,8 @@ CREATE TABLE main.family (
     author text,
     meta jsonb DEFAULT '{}'::jsonb,
     audit_log_id integer,
-    sys_period tstzrange NOT NULL
+    sys_period tstzrange NOT NULL,
+    status main.entity_status DEFAULT 'active'::main.entity_status NOT NULL
 );
 
 
@@ -1120,7 +1140,8 @@ CREATE TABLE main.participant (
     karyotype text,
     meta jsonb DEFAULT '{}'::jsonb,
     audit_log_id integer,
-    sys_period tstzrange NOT NULL
+    sys_period tstzrange NOT NULL,
+    status main.entity_status DEFAULT 'active'::main.entity_status NOT NULL
 );
 
 
@@ -1249,7 +1270,8 @@ CREATE TABLE main.sample (
     sample_parent_id integer,
     author text,
     audit_log_id integer,
-    sys_period tstzrange NOT NULL
+    sys_period tstzrange NOT NULL,
+    status main.entity_status NOT NULL
 );
 
 
@@ -1328,7 +1350,8 @@ CREATE TABLE main.sequencing_group (
     archived boolean NOT NULL,
     author text,
     audit_log_id integer,
-    sys_period tstzrange NOT NULL
+    sys_period tstzrange NOT NULL,
+    status main.entity_status NOT NULL
 );
 
 
@@ -3352,4 +3375,5 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20260120061617'),
     ('20260129010059'),
     ('20260212055045'),
-    ('20260804021835');
+    ('20260804021835'),
+    ('20261030103000');
