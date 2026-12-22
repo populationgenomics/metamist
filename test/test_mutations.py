@@ -1165,6 +1165,47 @@ class TestMutations:
         assert api_result.meta == mutation_result['meta']
         assert [role.value for role in api_result.roles] == mutation_result['roles']
 
+    @pytest.mark.asyncio
+    @pytest.mark.admin_groups(['project-creators', 'members-admin'])
+    @pytest.mark.project_roles(['writer'])
+    async def test_update_project_members_with_data_manager_role(
+        self, graphql_query: GraphQLQueryFunction
+    ):
+        """Test that data_manager is accepted end-to-end by updateProjectMembers."""
+        res = await graphql_query(
+            CREATE_PROJECT_MUTATION,
+            variables={
+                'name': 'data_manager_test_project',
+                'dataset': 'test_dataset',
+                'createTestProject': False,
+            },
+        )
+        assert not res.get('errors')
+        create_project_result = res['data']['project']['createProject']
+
+        data_manager_user = 'datamanager@example.com'
+
+        res2 = await graphql_query(
+            UPDATE_PROJECT_MEMBERS_MUTATION,
+            variables={
+                'project': create_project_result['name'],
+                'members': [
+                    {
+                        'member': data_manager_user,
+                        'roles': ['data_manager'],
+                    }
+                ],
+            },
+        )
+        assert not res2.get('errors')
+
+        pttable = ProjectPermissionsTable(self.connection)
+        _, name_map = await pttable.get_projects_accessible_by_user(
+            user=data_manager_user
+        )
+        project = name_map[create_project_result['name']]
+        assert ProjectMemberRole.data_manager in project.roles
+
     # endregion PROJECT TESTS
 
     # region SAMPLE TESTS
