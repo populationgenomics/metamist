@@ -28,7 +28,7 @@ from db.python.utils import get_logger
 
 
 # This tag is automatically updated by bump-my-version
-_VERSION = '8.1.0'
+_VERSION = '8.3.0'
 
 
 logger = get_logger()
@@ -36,6 +36,36 @@ logger = get_logger()
 STATIC_DIR = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'public')  # noqa: PTH118, PTH120
 
 static_dir_exists = os.path.exists(STATIC_DIR)  # noqa: PTH110
+
+
+CONTENT_SECURITY_POLICY = '; '.join(
+    [
+        "default-src 'none'",
+        # 'unsafe-eval' is needed by arquero
+        # 'wasm-unsafe-eval' is needed to instantiate duckdb-wasm
+        "script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'",
+        "worker-src 'self'",
+        # 'unsafe-inline' styles is needed by emotion (MUI) and semantic-ui-react.
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",  # allow loading Raleway + Lato fonts
+        "font-src 'self' data: https://fonts.gstatic.com",
+        "img-src 'self' data: blob: https://codecov.io",  # coverage badge on the docs home page
+        "connect-src 'self' https://extensions.duckdb.org",  # duckdb autoloads the parquet extension at runtime
+        'frame-src https://docs.google.com',  # slides on the billing home page
+        "manifest-src 'self'",
+        "object-src 'none'",
+        "base-uri 'self'",
+        "form-action 'self'",
+        "frame-ancestors 'none'",
+    ]
+)
+
+
+def add_web_security_headers(response):
+    """Add security headers to all responses serving the web UI"""
+    response.headers['Content-Security-Policy'] = CONTENT_SECURITY_POLICY
+    response.headers['X-Content-Type-Options'] = 'nosniff'
+    response.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'
+    return response
 
 
 @asynccontextmanager
@@ -131,7 +161,7 @@ class SPAStaticFiles(StaticFiles):
         if response.status_code == 404 and not path.startswith('api'):  # noqa: PLR2004
             # server index.html if can't find existing resource
             response = await super().get_response('index.html', scope)
-        return response
+        return add_web_security_headers(response)
 
 
 @app.middleware('http')
@@ -150,7 +180,7 @@ async def not_found(request, exc):
     New version of FastAPI not fires this method for 404 errors
     """
     if static_dir_exists:
-        return FileResponse(STATIC_DIR + '/index.html')
+        return add_web_security_headers(FileResponse(STATIC_DIR + '/index.html'))
 
     return request, exc
 
