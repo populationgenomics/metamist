@@ -11,7 +11,7 @@ workflows:
         - 'actions/setup-java@v6.3.0'
         - 'actions/setup-python@v7.1.0'
         - 'astral-sh/setup-uv@v10.4.2'
-        - 'google-github-actions/auth@v3.0.0'
+        - 'google-github-actions/auth@v3.1.0'
         - 'google-github-actions/setup-gcloud@v3.0.1'
         - 'pulumi/actions@v7.2.0'
         - 'pypa/gh-action-pypi-publish@v1.14.3'
@@ -31,7 +31,7 @@ workflows:
         - 'codecov/codecov-action@v7.1.1'
     '.github/workflows/trigger_migration.yaml':
         - 'actions/checkout@v7.0.1'
-        - 'google-github-actions/auth@v3.0.0'
+        - 'google-github-actions/auth@v3.1.0'
         - 'google-github-actions/setup-gcloud@v3.0.1'
 dependencies:
     'actions/checkout@v7.0.1':
@@ -86,9 +86,9 @@ dependencies:
         commit: 'sha1-5fa07d19c267d19e29f4341f10fdf7f516375038'
         owner_id: 9919
         repo_id: 1217640442
-    'google-github-actions/auth@v3.0.0':
-        ref: 'v3.0.0'
-        commit: 'sha1-7c6bc770dae815cd3e89ee6cdf493a5fab2cc093'
+    'google-github-actions/auth@v3.1.0':
+        ref: 'v3.1.0'
+        commit: 'sha1-9f7340860df7cdfaba9f643d21e26ff0024a5e77'
         owner_id: 71461757
         repo_id: 407242578
     'google-github-actions/setup-gcloud@v3.0.1':
